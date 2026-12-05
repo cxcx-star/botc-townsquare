@@ -36,6 +36,8 @@
 
   var applying = false;
 
+  var hadSeats = false;   // 这次会话里有没有过座位（用于判断「删光了」）
+
   function push(force) {
     if (applying) return;
     if (!store) {
@@ -52,11 +54,22 @@
     var sig = JSON.stringify(snap);
     if (!force && sig === last) return;
     last = sig;
+
+    /* 用户主动把座位删光了：允许把空列表推上去；
+       但刚打开页面时的空列表不能推（否则会把桌上已有的牌冲掉） */
+    var body = { players: snap, scriptName: scriptName() };
+    if (snap.length) {
+      hadSeats = true;
+    } else if (hadSeats) {
+      body.allowEmpty = true;
+      hadSeats = false;
+    }
+
     inflight = true;
     fetch('/api/room/' + code + '/phone', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ players: snap, scriptName: scriptName() })
+      body: JSON.stringify(body)
     }).then(function (res) {
       inflight = false;
       if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -293,22 +306,44 @@
     return Math.atan2(parseFloat(nums[1]), parseFloat(nums[0]));
   }
 
+  var lastDoc = null;
+
+  /* 屏幕坐标 → #app 自己的坐标系。
+     横屏时整页是 translateX(vw) rotate(90deg)，量到的 rect 是屏幕坐标；
+     直接拿 #app 当前的 computed transform 求逆，旋转/缩放/平移都能还原，
+     不用手写 (x,y) → (y, vw-x) 那种只对 90° 成立的换算。 */
+  function toAppLocal(screenX, screenY) {
+    var app = document.getElementById('app');
+    if (!app) return { x: screenX, y: screenY };
+    var m = getComputedStyle(app).transform;
+    if (!m || m === 'none') return { x: screenX, y: screenY };
+    var nums = m.replace(/^matrix3?d?\(/, '').replace(/\)$/, '').split(',');
+    if (nums.length < 6) return { x: screenX, y: screenY };
+    var a = parseFloat(nums[0]);
+    var b = parseFloat(nums[1]);
+    var c = parseFloat(nums[2]);
+    var d = parseFloat(nums[3]);
+    var e = parseFloat(nums[4]);
+    var f = parseFloat(nums[5]);
+    var det = a * d - b * c;
+    if (!isFinite(det) || Math.abs(det) < 1e-9) return { x: screenX, y: screenY };
+    var px = screenX - e;
+    var py = screenY - f;
+    return { x: (d * px - c * py) / det, y: (-b * px + a * py) / det };
+  }
+
   function applyFollow(doc) {
     var els = playerEls();
     if (!els.length) return;
+    if (doc) lastDoc = doc;
     els.forEach(function (el) { el.style.transform = ''; el.style.zIndex = ''; });
-    /* 横屏时用官方圆形排布，跟随只在竖屏生效（旋转后的坐标系会打架） */
-    if (!followOn || !doc || rotated) return;
+    if (!followOn || !doc) return;
 
-    /* 整页被旋转时，元素在屏幕上量到的坐标要换算回应用自己的坐标系 */
-    var W = rotated ? window.innerHeight : window.innerWidth;
-    var H = rotated ? window.innerWidth : window.innerHeight;
-    var vw = window.innerWidth;
-
-    function toLocal(x, y) {
-      if (!rotated) return { x: x, y: y };
-      return { x: y, y: vw - x };
-    }
+    /* 跟随区域以 #app 自己的画布为准：横屏时宽高互换，坐标也已经在 #app 的局部系里 */
+    var app = document.getElementById('app');
+    if (!app) return;
+    var W = app.clientWidth || window.innerWidth;
+    var H = app.clientHeight || window.innerHeight;
 
     var cx = W / 2;
     var cy = H * 0.46;
@@ -324,7 +359,7 @@
       if (!pos) return;
 
       var r = el.getBoundingClientRect();
-      var c = toLocal(r.left + r.width / 2, r.top + r.height / 2);
+      var c = toAppLocal(r.left + r.width / 2, r.top + r.height / 2);
       var dx = (cx + (pos.x - 0.5) * radius * 2) - c.x;
       var dy = (cy + (pos.y - 0.5) * radius * 2) - c.y;
 
@@ -347,6 +382,33 @@
       .then(function (d) { if (d && d.doc) applyFollow(d.doc); })
       .catch(function () { /* noop */ });
   }
+
+  /* #app 上有 transition:all 1s：切横屏/竖屏时宽高和 transform 要动画 1 秒。
+     动画中间量到的坐标是过渡态，所以等它落定后再跟一次；
+     transitionend 没来（或被取消）也有 1.3 秒兜底。 */
+  var rotateSettleTimer = null;
+
+  function followSettled() {
+    clearTimeout(rotateSettleTimer);
+    rotateSettleTimer = setTimeout(reapplyFollow, 120);
+  }
+
+  function settleFollowAfterRotate() {
+    if (lastDoc) applyFollow(lastDoc);          // 先用缓存给一版，避免闪烁
+    clearTimeout(rotateSettleTimer);
+    rotateSettleTimer = setTimeout(reapplyFollow, 1300);
+  }
+
+  (function watchRotateTransition() {
+    var app = document.getElementById('app');
+    if (!app) { setTimeout(watchRotateTransition, 500); return; }
+    app.addEventListener('transitionend', function (e) {
+      if (e.target !== app) return;
+      if (e.propertyName === 'transform' || e.propertyName === 'width' || e.propertyName === 'height') {
+        followSettled();
+      }
+    });
+  })();
 
   /* ---------- 横屏：整页旋转 90° ---------- */
   var rotated = false;
@@ -379,10 +441,7 @@
     }
     var b = document.getElementById('gs-rotate');
     if (b) b.classList.toggle('on', rotated);
-    var fb = document.getElementById('gs-follow');
-    if (fb) fb.style.opacity = rotated ? '0.45' : '1';   // 横屏时跟随暂时不生效
-    setTimeout(reapplyFollow, 150);
-    setTimeout(reapplyFollow, 600);
+    settleFollowAfterRotate();
   }
 
   /* 小工具按钮（旋转 / 跟随） */
@@ -504,17 +563,12 @@
         var rolesMap = state.roles;
         if (!rolesMap || typeof rolesMap.get !== 'function') return;
 
-        /* 房间里比魔典多出来的座位，先补上（这样下发完不用手动加座位） */
-        list.forEach(function (rp, i) {
-          if (ps[i]) return;
-          st.commit('players/add', rp.name || ('玩家' + rp.seat));
-          ps = st.state.players.players;
-        });
-
         /* 先把所有要改的座位算出来，再一次性提交。
            否则每提交一个都会触发一次 push，把没改完的旧角色写回房间。 */
+        /* 座位以魔典自己为准：魔典里删掉的座位不会被房间加回来，
+           房间多出来的座位也不参与回写（手机和平板各摆各的） */
         var changes = [];
-        list.forEach(function (rp) {
+        list.slice(0, ps.length).forEach(function (rp) {
           if (!rp.character) return;                 // 房间里没角色就不动魔典
           var sp = ps[rp.seat - 1];
           if (!sp) return;
