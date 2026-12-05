@@ -418,35 +418,40 @@
     return btn;
   }
 
-  /* 自绘的备忘标记：圆片图标 + 文字，既认得出角色也读得懂标记 */
+  /* 自绘的备忘标记：照官方画成「圆形 token + 底下小字」，
+     横屏时整枚跟着页面转 90°，不会「立着」。 */
+  function chipRotate(el) {
+    el.style.transform = rotated ? 'rotate(90deg)' : '';
+  }
+
   function makeChip(src) {
     var chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'ct-rem';
     chip.style.cssText = [
       'position:absolute', 'z-index:2147482000',
-      'display:inline-flex', 'align-items:center', 'gap:4px',
-      'padding:2px 7px 2px 3px', 'border-radius:99px',
-      'border:1px solid rgba(217,185,120,.7)',
-      'background:rgba(38,28,44,.95)',
-      'color:#f4e8cc',
-      'font:600 11px/1.2 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
-      'white-space:nowrap', 'max-width:150px', 'overflow:hidden',
-      'pointer-events:auto', 'box-shadow:0 4px 12px -6px #000',
-      '-webkit-tap-highlight-color:transparent'
+      'display:flex', 'flex-direction:column', 'align-items:center', 'gap:2px',
+      'padding:0', 'background:none', 'border:0',
+      'pointer-events:auto', '-webkit-tap-highlight-color:transparent',
+      'transform-origin:50% 50%'
     ].join(';');
-    var icon = document.createElement('i');
-    icon.className = 'ct-rem-icon';
-    icon.style.cssText = [
-      'width:18px', 'height:18px', 'border-radius:50%', 'flex:0 0 auto',
-      'background-color:#2a2130', 'background-size:cover', 'background-position:center',
-      'border:1px solid rgba(255,255,255,.18)'
+    var face = document.createElement('i');
+    face.className = 'ct-rem-icon';
+    face.style.cssText = [
+      'width:34px', 'height:34px', 'border-radius:50%', 'display:block',
+      'background-color:#4a3560', 'background-size:cover', 'background-position:center',
+      'border:1px solid rgba(217,185,120,.8)',
+      'box-shadow:0 4px 10px -4px #000, inset 0 0 0 1px rgba(255,255,255,.06)'
     ].join(';');
-    var text = document.createElement('span');
-    text.className = 'ct-rem-text';
-    text.style.cssText = 'max-width:118px;overflow:hidden;text-overflow:ellipsis';
-    chip.appendChild(icon);
-    chip.appendChild(text);
+    var cap = document.createElement('span');
+    cap.className = 'ct-rem-text';
+    cap.style.cssText = [
+      'max-width:66px', 'overflow:hidden', 'text-overflow:ellipsis', 'white-space:nowrap',
+      'font:600 9.5px/1.15 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+      'color:#f2e6c8', 'text-shadow:0 1px 3px #000, 0 0 6px #000'
+    ].join(';');
+    chip.appendChild(face);
+    chip.appendChild(cap);
     chip.addEventListener('click', function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -457,28 +462,26 @@
   }
 
   function chipIcon(chip, src) {
-    /* 角色 id 就在 class 里（class="reminder drunk"） */
     var rid = '';
     Array.prototype.forEach.call(src.classList, function (c) {
       if (c !== 'reminder' && !/^ct-/.test(c)) rid = c;
     });
     var url = rid ? ('/gs/oss/data_file/clocktower/role_icon/' + rid + '.png') : '';
-    var icon = chip.querySelector('.ct-rem-icon');
-    var text = chip.querySelector('.ct-rem-text');
-    if (icon) {
+    var face = chip.querySelector('.ct-rem-icon');
+    var cap = chip.querySelector('.ct-rem-text');
+    if (face) {
       if (url) {
         if (chip.dataset.icon !== url) {
-          icon.style.backgroundImage = 'url("' + url + '")';
+          face.style.backgroundImage = 'url("' + url + '")';
           chip.dataset.icon = url;
         }
-        icon.style.display = '';
       } else {
-        icon.style.display = 'none';
+        face.style.backgroundImage = '';
       }
     }
     var label = (src.textContent || '').trim().replace(/\s+/g, ' ') || '标记';
-    if (text && text.textContent !== label) text.textContent = label;
-    if (chip.title !== label) chip.title = label;
+    if (cap && cap.textContent !== label) cap.textContent = label;
+    chip.title = label;
   }
 
   var layerHideUntil = 0;
@@ -565,8 +568,8 @@
       var uy = dy / len;
 
       var rems = Array.prototype.slice.call(li.querySelectorAll('.reminder:not(.add)'));
-      var step = 34;
-      var dist = pr.width / 2 + 18;
+      var step = 52;
+      var dist = pr.width / 2 + 24;
 
       /* 已有标记：隐藏原件，用克隆排线 */
       rems.forEach(function (r, k) {
@@ -583,8 +586,9 @@
         var w = c.offsetWidth || 30;
         var h = c.offsetHeight || 30;
         var d = dist + k * step;
+        chipRotate(c);
         c.style.left = Math.round(px + ux * d - w / 2) + 'px';
-        c.style.top = Math.round(py + uy * d - h / 2) + 'px';
+        c.style.top = Math.round(py + uy * d - 17) + 'px';
       });
 
       /* 「＋」排在标记之后，继续朝圆心 */
@@ -597,6 +601,7 @@
           layer.appendChild(li._ctPlus);
         }
         var d2 = dist + rems.length * step;
+        chipRotate(li._ctPlus);
         li._ctPlus.style.left = Math.round(px + ux * d2 - 15) + 'px';
         li._ctPlus.style.top = Math.round(py + uy * d2 - 15) + 'px';
       }
