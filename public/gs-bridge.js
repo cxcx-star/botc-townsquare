@@ -381,6 +381,23 @@
     return a;
   }
 
+  /* 备忘标记的「＋」在同一个 li 里，用 margin 跟着玩家一起挪 */
+  function syncReminders(set) {
+    var lis = document.querySelectorAll('#app ul.circle > li');
+    Array.prototype.forEach.call(lis, function (li, i) {
+      var rem = li.querySelector('.reminder.add');
+      if (!rem) return;
+      var p = set[i];
+      if (!p) { rem.style.left = ''; rem.style.top = ''; return; }
+      /* li 是转着摆的，margin 要按它的角度反算，才能在屏幕上跟玩家同方向 */
+      var ang = parentAngle(li);
+      var lx = p.x * Math.cos(-ang) - p.y * Math.sin(-ang);
+      var ly = p.x * Math.sin(-ang) + p.y * Math.cos(-ang);
+      rem.style.left = Math.round(lx) + 'px';
+      rem.style.top = Math.round(ly) + 'px';
+    });
+  }
+
   function applySavedPos() {
     var set = curSet();
     playerEls().forEach(function (el, i) {
@@ -390,6 +407,7 @@
       el.style.top = p.y + 'px';
       el.style.zIndex = '3';
     });
+    syncReminders(set);
   }
 
   /* 切换横竖屏：先存当前，再套另一套；另一套没有就复位 */
@@ -438,9 +456,22 @@
     var a = -dragging.angle;
     var lx = dx * Math.cos(a) - dy * Math.sin(a);
     var ly = dx * Math.sin(a) + dy * Math.cos(a);
+
+    /* 永远靠中间：限制相对原位的偏移量，别拖到屏幕边缘 */
+    var lim = Math.min(window.innerWidth, window.innerHeight) * 0.34;
+    lx = Math.max(-lim, Math.min(lim, lx));
+    ly = Math.max(-lim, Math.min(lim, ly));
+
     dragging.el.style.left = Math.round(dragging.baseX + lx) + 'px';
     dragging.el.style.top = Math.round(dragging.baseY + ly) + 'px';
     dragging.el.style.zIndex = '9';
+    syncReminders(curSetTemp(dragging));
+  }
+
+  function curSetTemp(d) {
+    var set = Object.assign({}, curSet());
+    set[d.index] = { x: parseInt(d.el.style.left, 10) || 0, y: parseInt(d.el.style.top, 10) || 0 };
+    return set;
   }
 
   function endDrag() {
@@ -501,6 +532,7 @@
       el.style.top = '';
       el.style.zIndex = '';
     });
+    syncReminders({});
   }
 
   /* ---------- 横屏：整页旋转 90° ---------- */
