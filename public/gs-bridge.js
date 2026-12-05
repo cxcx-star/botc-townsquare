@@ -381,20 +381,110 @@
     return a;
   }
 
-  /* 备忘标记的「＋」在同一个 li 里，用 margin 跟着玩家一起挪 */
-  function syncReminders(set) {
-    var lis = document.querySelectorAll('#app ul.circle > li');
-    Array.prototype.forEach.call(lis, function (li, i) {
-      var rem = li.querySelector('.reminder.add');
-      if (!rem) return;
-      var p = set[i];
-      if (!p) { rem.style.left = ''; rem.style.top = ''; return; }
-      /* li 是转着摆的，margin 要按它的角度反算，才能在屏幕上跟玩家同方向 */
-      var ang = parentAngle(li);
-      var lx = p.x * Math.cos(-ang) - p.y * Math.sin(-ang);
-      var ly = p.x * Math.sin(-ang) + p.y * Math.cos(-ang);
-      rem.style.left = Math.round(lx) + 'px';
-      rem.style.top = Math.round(ly) + 'px';
+  /* 备忘标记：
+     - 官方的「＋」藏起来，改用我们自己的一枚（这样才能保证它永远在
+       「大头像 → 圆心」这条线上、且贴着大头像的内侧）；
+     - 已有的备忘标记（.reminder:not(.add)）也沿着这条线往中心排。 */
+  function ensurePlusLayer() {
+    var layer = document.getElementById('ct-plus-layer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'ct-plus-layer';
+      layer.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147482000';
+      document.body.appendChild(layer);
+    }
+    return layer;
+  }
+
+  function placePlus(layer, li, px, py, ux, uy, r, k, official) {
+    var btn = li._ctPlus;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ct-plus';
+      btn.textContent = '＋';
+      btn.style.cssText = [
+        'position:absolute', 'width:30px', 'height:30px', 'padding:0',
+        'border-radius:50%', 'border:1px solid rgba(200,170,255,.85)',
+        'background:rgba(96,70,150,.92)', 'color:#fff',
+        'font:600 18px/1 -apple-system,sans-serif', 'line-height:28px',
+        'box-shadow:0 4px 12px -4px #000', 'pointer-events:auto',
+        '-webkit-tap-highlight-color:transparent'
+      ].join(';');
+      btn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (official) official.click();
+      });
+      btn._li = li;
+      li._ctPlus = btn;
+      layer.appendChild(btn);
+    }
+    var dist = r + 20 + k * 32;
+    var x = px + ux * dist;
+    var y = py + uy * dist;
+    btn.style.left = Math.round(x - 15) + 'px';
+    btn.style.top = Math.round(y - 15) + 'px';
+  }
+
+  function positionReminders() {
+    var ul = document.querySelector('#app ul.circle');
+    var layer = ensurePlusLayer();
+    if (!ul) return;
+    var lis = Array.prototype.slice.call(ul.children);
+    var cr = ul.getBoundingClientRect();
+    var cx = cr.left + cr.width / 2;
+    var cy = cr.top + cr.height / 2;
+
+    /* 清掉已经不存在的座位对应的 ＋ */
+    Array.prototype.forEach.call(layer.children, function (b) {
+      if (!b._li || !document.body.contains(b._li)) b.remove();
+    });
+
+    lis.forEach(function (li) {
+      var official = li.querySelector('.reminder.add');
+      var player = li.querySelector('.player');
+      if (!official || !player) return;
+      official.style.opacity = '0';
+      official.style.pointerEvents = 'none';
+
+      var pr = player.getBoundingClientRect();
+      var px = pr.left + pr.width / 2;
+      var py = pr.top + pr.height / 2;
+      var dx = cx - px;
+      var dy = cy - py;
+      var len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var ux = dx / len;
+      var uy = dy / len;
+
+      var plain = Array.prototype.slice.call(li.querySelectorAll('.reminder:not(.add)'));
+      placePlus(layer, li, px, py, ux, uy, pr.width / 2, plain.length, official);
+
+      /* 已有备忘：先还原，再沿线往回（中心方向）挪 */
+      plain.forEach(function (r, k) {
+        r.style.left = '';
+        r.style.top = '';
+        var rr = r.getBoundingClientRect();
+        var curx = rr.left + rr.width / 2;
+        var cury = rr.top + rr.height / 2;
+        var dist = pr.width / 2 + 20 + k * 32;
+        var ddx = (px + ux * dist) - curx;
+        var ddy = (py + uy * dist) - cury;
+        var ang = totalAngle(li);
+        var lx = ddx * Math.cos(-ang) - ddy * Math.sin(-ang);
+        var ly = ddx * Math.sin(-ang) + ddy * Math.cos(-ang);
+        r.style.left = Math.round(lx) + 'px';
+        r.style.top = Math.round(ly) + 'px';
+      });
+    });
+  }
+
+  var remTick = null;
+  function scheduleReminders() {
+    if (remTick) return;
+    remTick = requestAnimationFrame(function () {
+      remTick = null;
+      positionReminders();
     });
   }
 
@@ -407,7 +497,7 @@
       el.style.top = p.y + 'px';
       el.style.zIndex = '3';
     });
-    syncReminders(set);
+    scheduleReminders();
   }
 
   /* 切换横竖屏：先存当前，再套另一套；另一套没有就复位 */
@@ -418,6 +508,7 @@
       el.style.zIndex = '';
     });
     applySavedPos();
+    scheduleReminders();
   }
 
   var suppressClickUntil = 0;
@@ -465,13 +556,7 @@
     dragging.el.style.left = Math.round(dragging.baseX + lx) + 'px';
     dragging.el.style.top = Math.round(dragging.baseY + ly) + 'px';
     dragging.el.style.zIndex = '9';
-    syncReminders(curSetTemp(dragging));
-  }
-
-  function curSetTemp(d) {
-    var set = Object.assign({}, curSet());
-    set[d.index] = { x: parseInt(d.el.style.left, 10) || 0, y: parseInt(d.el.style.top, 10) || 0 };
-    return set;
+    scheduleReminders();
   }
 
   function endDrag() {
@@ -532,7 +617,7 @@
       el.style.top = '';
       el.style.zIndex = '';
     });
-    syncReminders({});
+    scheduleReminders();
   }
 
   /* ---------- 横屏：整页旋转 90° ---------- */
