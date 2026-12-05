@@ -382,9 +382,9 @@
   }
 
   /* 备忘标记：
-     - 官方的「＋」藏起来，改用我们自己的一枚（这样才能保证它永远在
-       「大头像 → 圆心」这条线上、且贴着大头像的内侧）；
-     - 已有的备忘标记（.reminder:not(.add)）也沿着这条线往中心排。 */
+     官方的「＋」和已有标记都由我们自己画，位置严格排在
+     「大头像 → 圆心」这条线上：先排已有标记，最后是「＋」。 */
+
   function ensurePlusLayer() {
     var layer = document.getElementById('ct-plus-layer');
     if (!layer) {
@@ -396,57 +396,75 @@
     return layer;
   }
 
-  function placePlus(layer, li, px, py, ux, uy, r, k, official) {
-    var btn = li._ctPlus;
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'ct-plus';
-      btn.textContent = '＋';
-      btn.style.cssText = [
-        'position:absolute', 'width:30px', 'height:30px', 'padding:0',
-        'border-radius:50%', 'border:1px solid rgba(200,170,255,.85)',
-        'background:rgba(96,70,150,.92)', 'color:#fff',
-        'font:600 18px/1 -apple-system,sans-serif', 'line-height:28px',
-        'box-shadow:0 4px 12px -4px #000', 'pointer-events:auto',
-        '-webkit-tap-highlight-color:transparent'
-      ].join(';');
-      btn.addEventListener('click', function (ev) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (official) official.click();
-      });
-      btn._li = li;
-      li._ctPlus = btn;
-      layer.appendChild(btn);
-    }
-    var dist = r + 20 + k * 32;
-    var x = px + ux * dist;
-    var y = py + uy * dist;
-    btn.style.left = Math.round(x - 15) + 'px';
-    btn.style.top = Math.round(y - 15) + 'px';
+  function makePlus(official) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ct-plus';
+    btn.textContent = '＋';
+    btn.style.cssText = [
+      'position:absolute', 'width:30px', 'height:30px', 'padding:0',
+      'border-radius:50%', 'border:1px solid rgba(200,170,255,.85)',
+      'background:rgba(96,70,150,.92)', 'color:#fff',
+      'font:600 18px/1 -apple-system,sans-serif', 'line-height:28px',
+      'box-shadow:0 4px 12px -4px #000', 'pointer-events:auto',
+      '-webkit-tap-highlight-color:transparent'
+    ].join(';');
+    btn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (official) official.click();
+    });
+    return btn;
+  }
+
+  /* 官方标记的尺寸来自父级 CSS，复制出来会变 0x0，
+     所以自己画一枚小胶囊：只显示它的短文字，点它转发给官方元素。 */
+  function makeChip(src) {
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'ct-rem';
+    chip.style.cssText = [
+      'position:absolute', 'z-index:2147482000',
+      'padding:3px 8px', 'border-radius:99px',
+      'border:1px solid rgba(217,185,120,.6)',
+      'background:rgba(46,34,52,.95)', 'color:#f3e6c8',
+      'font:600 11px/1.25 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+      'white-space:nowrap', 'pointer-events:auto', 'max-width:120px',
+      'overflow:hidden', 'text-overflow:ellipsis',
+      'box-shadow:0 4px 12px -6px #000',
+      '-webkit-tap-highlight-color:transparent'
+    ].join(';');
+    chip.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (chip._src) chip._src.click();
+    });
+    return chip;
   }
 
   function positionReminders() {
     var ul = document.querySelector('#app ul.circle');
-    var layer = ensurePlusLayer();
     if (!ul) return;
+    var layer = ensurePlusLayer();
     var lis = Array.prototype.slice.call(ul.children);
+
     var cr = ul.getBoundingClientRect();
     var cx = cr.left + cr.width / 2;
     var cy = cr.top + cr.height / 2;
 
-    /* 清掉已经不存在的座位对应的 ＋ */
-    Array.prototype.forEach.call(layer.children, function (b) {
-      if (!b._li || !document.body.contains(b._li)) b.remove();
+    /* 清理已经失效的克隆 / ＋（只清自己那两类，别误删） */
+    Array.prototype.slice.call(layer.children).forEach(function (node) {
+      if (node.classList.contains('ct-rem')) {
+        if (!node._src || !document.body.contains(node._src)) node.remove();
+      } else if (node.classList.contains('ct-plus')) {
+        if (!node._li || !document.body.contains(node._li)) node.remove();
+      }
     });
 
     lis.forEach(function (li) {
-      var official = li.querySelector('.reminder.add');
       var player = li.querySelector('.player');
-      if (!official || !player) return;
-      official.style.opacity = '0';
-      official.style.pointerEvents = 'none';
+      var official = li.querySelector('.reminder.add');
+      if (!player) return;
 
       var pr = player.getBoundingClientRect();
       var px = pr.left + pr.width / 2;
@@ -457,26 +475,45 @@
       var ux = dx / len;
       var uy = dy / len;
 
-      var plain = Array.prototype.slice.call(li.querySelectorAll('.reminder:not(.add)'));
-      placePlus(layer, li, px, py, ux, uy, pr.width / 2, plain.length, official);
+      var rems = Array.prototype.slice.call(li.querySelectorAll('.reminder:not(.add)'));
+      var step = 34;
+      var dist = pr.width / 2 + 18;
 
-      /* 已有备忘：先还原，再沿线往回（中心方向）挪 */
-      plain.forEach(function (r, k) {
-        r.style.left = '';
-        r.style.top = '';
-        var rr = r.getBoundingClientRect();
-        var curx = rr.left + rr.width / 2;
-        var cury = rr.top + rr.height / 2;
-        var dist = pr.width / 2 + 20 + k * 32;
-        var ddx = (px + ux * dist) - curx;
-        var ddy = (py + uy * dist) - cury;
-        var ang = totalAngle(li);
-        var lx = ddx * Math.cos(-ang) - ddy * Math.sin(-ang);
-        var ly = ddx * Math.sin(-ang) + ddy * Math.cos(-ang);
-        r.style.left = Math.round(lx) + 'px';
-        r.style.top = Math.round(ly) + 'px';
+      /* 已有标记：隐藏原件，用克隆排线 */
+      rems.forEach(function (r, k) {
+        r.style.visibility = 'hidden';
+        r.style.pointerEvents = 'none';
+        var c = r._ctClone;
+        if (!c) {
+          c = makeChip(r);
+          r._ctClone = c;
+          layer.appendChild(c);
+        }
+        c._src = r;
+        var label = (r.textContent || '').trim().slice(0, 8) || '标记';
+        if (c.textContent !== label) c.textContent = label;
+        var w = c.offsetWidth || 26;
+        var h = c.offsetHeight || 22;
+        var d = dist + k * step;
+        c.style.left = Math.round(px + ux * d - w / 2) + 'px';
+        c.style.top = Math.round(py + uy * d - h / 2) + 'px';
       });
+
+      /* 「＋」排在标记之后，继续朝圆心 */
+      if (official) {
+        official.style.visibility = 'hidden';
+        official.style.pointerEvents = 'none';
+        if (!li._ctPlus) {
+          li._ctPlus = makePlus(official);
+          li._ctPlus._li = li;
+          layer.appendChild(li._ctPlus);
+        }
+        var d2 = dist + rems.length * step;
+        li._ctPlus.style.left = Math.round(px + ux * d2 - 15) + 'px';
+        li._ctPlus.style.top = Math.round(py + uy * d2 - 15) + 'px';
+      }
     });
+
   }
 
   var remTick = null;
@@ -816,6 +853,10 @@
 
   if (hasRoom) setInterval(pullRoles, 2500);
   setTimeout(watchPlayers, 1200);
+  /* 备忘标记可能随时被增删，定期重排一次（克隆是缓存过的，开销很小） */
+  setInterval(function () {
+    if (document.querySelector('#app ul.circle')) scheduleReminders();
+  }, 1200);
 
   /* 简单提示气泡 */
   var toastTimer = null;
