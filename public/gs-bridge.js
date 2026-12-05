@@ -282,140 +282,19 @@
     if (hasRoom) push(true);
   }
 
-  /* ---------- 跟随城镇广场：把平板摆的位置映射到魔典里的头像 ---------- */
-  var followOn = true;
-
-  function playerEls() {
-    return Array.prototype.slice.call(document.querySelectorAll('#app .player'));
-  }
-
-  function clearFollow() {
-    playerEls().forEach(function (el) {
-      el.style.transform = '';
-      el.style.zIndex = '';
-    });
-  }
-
-  /* 取元素自身的旋转角（父级旋转会让名字歪掉） */
-  function rotationOf(el) {
-    if (!el) return 0;
-    var m = getComputedStyle(el).transform;
-    if (!m || m === 'none') return 0;
-    var nums = m.replace(/^matrix3?d?\(/, '').replace(/\)$/, '').split(',');
-    if (nums.length < 4) return 0;
-    return Math.atan2(parseFloat(nums[1]), parseFloat(nums[0]));
-  }
-
-  var lastDoc = null;
-
-  /* 屏幕坐标 → #app 自己的坐标系。
-     横屏时整页是 translateX(vw) rotate(90deg)，量到的 rect 是屏幕坐标；
-     直接拿 #app 当前的 computed transform 求逆，旋转/缩放/平移都能还原，
-     不用手写 (x,y) → (y, vw-x) 那种只对 90° 成立的换算。 */
-  function toAppLocal(screenX, screenY) {
-    var app = document.getElementById('app');
-    if (!app) return { x: screenX, y: screenY };
-    var m = getComputedStyle(app).transform;
-    if (!m || m === 'none') return { x: screenX, y: screenY };
-    var nums = m.replace(/^matrix3?d?\(/, '').replace(/\)$/, '').split(',');
-    if (nums.length < 6) return { x: screenX, y: screenY };
-    var a = parseFloat(nums[0]);
-    var b = parseFloat(nums[1]);
-    var c = parseFloat(nums[2]);
-    var d = parseFloat(nums[3]);
-    var e = parseFloat(nums[4]);
-    var f = parseFloat(nums[5]);
-    var det = a * d - b * c;
-    if (!isFinite(det) || Math.abs(det) < 1e-9) return { x: screenX, y: screenY };
-    var px = screenX - e;
-    var py = screenY - f;
-    return { x: (d * px - c * py) / det, y: (-b * px + a * py) / det };
-  }
-
-  function applyFollow(doc) {
-    var els = playerEls();
-    if (!els.length) return;
-    if (doc) lastDoc = doc;
-    els.forEach(function (el) { el.style.transform = ''; el.style.zIndex = ''; });
-    if (!followOn || !doc) return;
-
-    /* 跟随区域以 #app 自己的画布为准：横屏时宽高互换，坐标也已经在 #app 的局部系里 */
-    var app = document.getElementById('app');
-    if (!app) return;
-    var W = app.clientWidth || window.innerWidth;
-    var H = app.clientHeight || window.innerHeight;
-
-    var cx = W / 2;
-    var cy = H * 0.46;
-    var radius = Math.min(W, H) * 0.33;
-
-    var layout = doc.layout || {};
-    var roomPlayers = doc.players || [];
-
-    els.forEach(function (el, i) {
-      var rp = roomPlayers[i];
-      if (!rp) return;
-      var pos = layout[rp.id];
-      if (!pos) return;
-
-      var r = el.getBoundingClientRect();
-      var c = toAppLocal(r.left + r.width / 2, r.top + r.height / 2);
-      var dx = (cx + (pos.x - 0.5) * radius * 2) - c.x;
-      var dy = (cy + (pos.y - 0.5) * radius * 2) - c.y;
-
-      /* 父级是转过的（圆形排布），先把位移换到父级坐标，再反向抵消旋转让名字正着 */
-      var ang = rotationOf(el.parentElement);
-      var lx = dx * Math.cos(-ang) - dy * Math.sin(-ang);
-      var ly = dx * Math.sin(-ang) + dy * Math.cos(-ang);
-      var rot = -ang * 180 / Math.PI;
-
-      el.style.transform = 'translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px)' +
-        (Math.abs(rot) > 0.3 ? ' rotate(' + rot.toFixed(1) + 'deg)' : '');
-      el.style.zIndex = '3';
-    });
-  }
-
-  function reapplyFollow() {
-    if (!hasRoom) return;
-    fetch('/api/room/' + code, { cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (d) { if (d && d.doc) applyFollow(d.doc); })
-      .catch(function () { /* noop */ });
-  }
-
-  /* #app 上有 transition:all 1s：切横屏/竖屏时宽高和 transform 要动画 1 秒。
-     动画中间量到的坐标是过渡态，所以等它落定后再跟一次；
-     transitionend 没来（或被取消）也有 1.3 秒兜底。 */
-  var rotateSettleTimer = null;
-
-  function followSettled() {
-    clearTimeout(rotateSettleTimer);
-    rotateSettleTimer = setTimeout(reapplyFollow, 120);
-  }
-
-  function settleFollowAfterRotate() {
-    if (lastDoc) applyFollow(lastDoc);          // 先用缓存给一版，避免闪烁
-    clearTimeout(rotateSettleTimer);
-    rotateSettleTimer = setTimeout(reapplyFollow, 1300);
-  }
-
-  (function watchRotateTransition() {
-    var app = document.getElementById('app');
-    if (!app) { setTimeout(watchRotateTransition, 500); return; }
-    app.addEventListener('transitionend', function (e) {
-      if (e.target !== app) return;
-      if (e.propertyName === 'transform' || e.propertyName === 'width' || e.propertyName === 'height') {
-        followSettled();
-      }
-    });
-  })();
-
   /* ---------- 横屏：整页旋转 90° ---------- */
   var rotated = false;
+  var rotateRestoreTimer = null;
   function toggleRotate() {
     var app = document.getElementById('app');
     if (!app) return;
     rotated = !rotated;
+
+    /* 关掉 #app 的过渡：旋转 + 换宽高要立刻生效，不要等 1 秒动画 */
+    app.style.transition = 'none';
+    clearTimeout(rotateRestoreTimer);
+    rotateRestoreTimer = setTimeout(function () { app.style.transition = ''; }, 160);
+
     if (rotated) {
       var vw = window.innerWidth;
       var vh = window.innerHeight;
@@ -441,7 +320,7 @@
     }
     var b = document.getElementById('gs-rotate');
     if (b) b.classList.toggle('on', rotated);
-    settleFollowAfterRotate();
+    void app.offsetWidth;      // 强制同步布局，尺寸立刻生效
   }
 
   /* 小工具按钮（旋转 / 跟随） */
@@ -531,15 +410,6 @@
       toggleRotate();
       toast(b, rotated ? '横屏' : '竖屏');
     });
-    var fb = smallButton('gs-follow', '跟随', 256, function (b) {
-      followOn = !followOn;
-      if (!followOn) clearFollow(); else reapplyFollow();
-      b.style.borderColor = followOn ? 'rgba(217,185,120,.9)' : 'rgba(217,185,120,.32)';
-      b.style.color = followOn ? '#ffeec2' : '#8d8477';
-      toast(b, followOn ? '头像跟随广场' : '头像用官方布局');
-    });
-    var fbEl = document.getElementById('gs-follow');
-    if (fbEl) { fbEl.style.borderColor = 'rgba(217,185,120,.9)'; fbEl.style.color = '#ffeec2'; }
   }
 
   /* 反向同步：房间里的「座位 → 角色」如果和魔典不一致（比如刚用下发系统抽过），
@@ -578,8 +448,6 @@
           if (!role) return;
           changes.push({ player: sp, role: role });
         });
-        applyFollow(d && d.doc);
-
         if (!changes.length) return;
 
         applying = true;
@@ -620,12 +488,6 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { t.style.opacity = '0'; }, 1200);
   }
-
-  var reTimer = null;
-  window.addEventListener('resize', function () {
-    clearTimeout(reTimer);
-    reTimer = setTimeout(reapplyFollow, 220);
-  });
 
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && hasRoom) { push(true); pullRoles(); }
