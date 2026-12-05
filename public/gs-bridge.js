@@ -418,20 +418,35 @@
     return btn;
   }
 
-  /* 自绘的备忘标记：照原版画成「角色图标圆片」，这样一眼能看出是哪个角色。
-     尺寸自己给，官方元素只用来取图标和转发点击。 */
+  /* 自绘的备忘标记：圆片图标 + 文字，既认得出角色也读得懂标记 */
   function makeChip(src) {
     var chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'ct-rem';
     chip.style.cssText = [
       'position:absolute', 'z-index:2147482000',
-      'width:30px', 'height:30px', 'padding:0', 'border-radius:50%',
-      'border:1px solid rgba(217,185,120,.75)',
-      'background-color:#2a2130', 'background-size:cover', 'background-position:center',
-      'pointer-events:auto', 'box-shadow:0 4px 12px -5px #000',
+      'display:inline-flex', 'align-items:center', 'gap:4px',
+      'padding:2px 7px 2px 3px', 'border-radius:99px',
+      'border:1px solid rgba(217,185,120,.7)',
+      'background:rgba(38,28,44,.95)',
+      'color:#f4e8cc',
+      'font:600 11px/1.2 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+      'white-space:nowrap', 'max-width:150px', 'overflow:hidden',
+      'pointer-events:auto', 'box-shadow:0 4px 12px -6px #000',
       '-webkit-tap-highlight-color:transparent'
     ].join(';');
+    var icon = document.createElement('i');
+    icon.className = 'ct-rem-icon';
+    icon.style.cssText = [
+      'width:18px', 'height:18px', 'border-radius:50%', 'flex:0 0 auto',
+      'background-color:#2a2130', 'background-size:cover', 'background-position:center',
+      'border:1px solid rgba(255,255,255,.18)'
+    ].join(';');
+    var text = document.createElement('span');
+    text.className = 'ct-rem-text';
+    text.style.cssText = 'max-width:118px;overflow:hidden;text-overflow:ellipsis';
+    chip.appendChild(icon);
+    chip.appendChild(text);
     chip.addEventListener('click', function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
@@ -448,17 +463,21 @@
       if (c !== 'reminder' && !/^ct-/.test(c)) rid = c;
     });
     var url = rid ? ('/gs/oss/data_file/clocktower/role_icon/' + rid + '.png') : '';
-    if (!url) {
-      var icon = src.querySelector('.icon');
-      var bg = icon ? (getComputedStyle(icon).backgroundImage || '') : '';
-      var m = /url\(["']?(.+?)["']?\)/.exec(bg);
-      if (m) url = m[1].replace(/^\/oss\//, '/gs/oss/');
+    var icon = chip.querySelector('.ct-rem-icon');
+    var text = chip.querySelector('.ct-rem-text');
+    if (icon) {
+      if (url) {
+        if (chip.dataset.icon !== url) {
+          icon.style.backgroundImage = 'url("' + url + '")';
+          chip.dataset.icon = url;
+        }
+        icon.style.display = '';
+      } else {
+        icon.style.display = 'none';
+      }
     }
     var label = (src.textContent || '').trim().replace(/\s+/g, ' ') || '标记';
-    if (url && chip.dataset.icon !== url) {
-      chip.style.backgroundImage = 'url("' + url + '")';
-      chip.dataset.icon = url;
-    }
+    if (text && text.textContent !== label) text.textContent = label;
     if (chip.title !== label) chip.title = label;
   }
 
