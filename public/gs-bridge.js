@@ -282,6 +282,121 @@
     if (hasRoom) push(true);
   }
 
+  /* ---------- 手机本地摆位：长按/拖动头像换位置，只存在这台手机上 ---------- */
+  var posKey = 'ct.gs.pos.' + (code || 'local');
+  var savedPos = {};
+  try { savedPos = JSON.parse(localStorage.getItem(posKey) || '{}') || {}; } catch (e) { savedPos = {}; }
+
+  function playerEls() {
+    return Array.prototype.slice.call(document.querySelectorAll('#app .player'));
+  }
+
+  function applySavedPos() {
+    playerEls().forEach(function (el, i) {
+      var p = savedPos[i];
+      if (!p) return;
+      el.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)';
+      el.style.zIndex = '3';
+    });
+  }
+
+  function savePos() {
+    try { localStorage.setItem(posKey, JSON.stringify(savedPos)); } catch (e) { /* noop */ }
+  }
+
+  var suppressClickUntil = 0;
+  var dragging = null;
+
+  function beginDrag(el, ev) {
+    var i = playerEls().indexOf(el);
+    if (i < 0) return;
+    var base = savedPos[i] || { x: 0, y: 0 };
+    dragging = {
+      el: el,
+      index: i,
+      startX: ev.clientX,
+      startY: ev.clientY,
+      baseX: base.x,
+      baseY: base.y,
+      moved: false
+    };
+    el.style.zIndex = '9';
+  }
+
+  function moveDrag(ev) {
+    if (!dragging) return;
+    var dx = ev.clientX - dragging.startX;
+    var dy = ev.clientY - dragging.startY;
+    if (!dragging.moved && Math.abs(dx) + Math.abs(dy) > 6) {
+      dragging.moved = true;
+      if (!dragging.capture && dragging.pointerId != null) {
+        try { dragging.el.setPointerCapture(dragging.pointerId); dragging.capture = true; } catch (e) { /* noop */ }
+      }
+    }
+    if (!dragging.moved) return;
+    dragging.el.style.transform = 'translate(' + (dragging.baseX + dx) + 'px,' + (dragging.baseY + dy) + 'px)';
+  }
+
+  function endDrag() {
+    if (!dragging) return;
+    var d = dragging;
+    dragging = null;
+    d.el.style.zIndex = d.moved ? '3' : '';
+    if (!d.moved) return;
+    var m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(d.el.style.transform || '');
+    if (m) {
+      savedPos[d.index] = { x: Math.round(parseFloat(m[1])), y: Math.round(parseFloat(m[2])) };
+      savePos();
+    }
+    suppressClickUntil = Date.now() + 400;   // 拖完别再把菜单点出来
+  }
+
+  function hookDrag() {
+    playerEls().forEach(function (el) {
+      if (el.dataset.ctDrag) return;
+      el.dataset.ctDrag = '1';
+      el.style.touchAction = 'none';
+      el.addEventListener('pointerdown', function (ev) {
+        if (ev.button && ev.button !== 0) return;
+        beginDrag(el, ev);        // 先只记录起点，不抢指针，轻点还能打开官方菜单
+        dragging.pointerId = ev.pointerId;
+        dragging.capture = false;
+      });
+      el.addEventListener('pointermove', moveDrag);
+      el.addEventListener('pointerup', endDrag);
+      el.addEventListener('pointercancel', endDrag);
+    });
+  }
+
+  document.addEventListener('click', function (ev) {
+    if (Date.now() < suppressClickUntil) {
+      ev.stopPropagation();
+      ev.preventDefault();
+    }
+  }, true);
+
+  /* 座位一变就重新挂钩子并套用保存的位置 */
+  var posObserver = null;
+  function watchPlayers() {
+    var box = document.querySelector('#app .players') || document.querySelector('#app .list') ||
+      (document.querySelector('#app .player') || {}).parentElement;
+    if (!box) { setTimeout(watchPlayers, 600); return; }
+    hookDrag();
+    applySavedPos();
+    if (posObserver) posObserver.disconnect();
+    posObserver = new MutationObserver(function () {
+      hookDrag();
+      applySavedPos();
+    });
+    posObserver.observe(box, { childList: true, subtree: false });
+  }
+
+  function resetPos() {
+    savedPos = {};
+    savePos();
+    playerEls().forEach(function (el) { el.style.transform = ''; el.style.zIndex = ''; });
+  }
+
   /* ---------- 横屏：整页旋转 90° ---------- */
   var rotated = false;
   var rotateRestoreTimer = null;
@@ -321,6 +436,7 @@
     var b = document.getElementById('gs-rotate');
     if (b) b.classList.toggle('on', rotated);
     void app.offsetWidth;      // 强制同步布局，尺寸立刻生效
+    setTimeout(applySavedPos, 60);
   }
 
   /* 小工具按钮（旋转 / 跟随） */
@@ -410,6 +526,10 @@
       toggleRotate();
       toast(b, rotated ? '横屏' : '竖屏');
     });
+    smallButton('gs-reset', '复位', 256, function (b) {
+      resetPos();
+      toast(b, '头像回到原位');
+    });
   }
 
   /* 反向同步：房间里的「座位 → 角色」如果和魔典不一致（比如刚用下发系统抽过），
@@ -468,6 +588,7 @@
   }
 
   if (hasRoom) setInterval(pullRoles, 2500);
+  setTimeout(watchPlayers, 1200);
 
   /* 简单提示气泡 */
   var toastTimer = null;
