@@ -412,40 +412,99 @@
     btn.addEventListener('click', function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
+      hideLayerBriefly();
       if (official) official.click();
     });
     return btn;
   }
 
-  /* 官方标记的尺寸来自父级 CSS，复制出来会变 0x0，
-     所以自己画一枚小胶囊：只显示它的短文字，点它转发给官方元素。 */
+  /* 自绘的备忘标记：照原版画成「角色图标圆片」，这样一眼能看出是哪个角色。
+     尺寸自己给，官方元素只用来取图标和转发点击。 */
   function makeChip(src) {
     var chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'ct-rem';
     chip.style.cssText = [
       'position:absolute', 'z-index:2147482000',
-      'padding:3px 8px', 'border-radius:99px',
-      'border:1px solid rgba(217,185,120,.6)',
-      'background:rgba(46,34,52,.95)', 'color:#f3e6c8',
-      'font:600 11px/1.25 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
-      'white-space:nowrap', 'pointer-events:auto', 'max-width:120px',
-      'overflow:hidden', 'text-overflow:ellipsis',
-      'box-shadow:0 4px 12px -6px #000',
+      'width:30px', 'height:30px', 'padding:0', 'border-radius:50%',
+      'border:1px solid rgba(217,185,120,.75)',
+      'background-color:#2a2130', 'background-size:cover', 'background-position:center',
+      'pointer-events:auto', 'box-shadow:0 4px 12px -5px #000',
       '-webkit-tap-highlight-color:transparent'
     ].join(';');
     chip.addEventListener('click', function (ev) {
       ev.preventDefault();
       ev.stopPropagation();
+      hideLayerBriefly();
       if (chip._src) chip._src.click();
     });
     return chip;
   }
 
+  function chipIcon(chip, src) {
+    /* 角色 id 就在 class 里（class="reminder drunk"） */
+    var rid = '';
+    Array.prototype.forEach.call(src.classList, function (c) {
+      if (c !== 'reminder' && !/^ct-/.test(c)) rid = c;
+    });
+    var url = rid ? ('/gs/oss/data_file/clocktower/role_icon/' + rid + '.png') : '';
+    if (!url) {
+      var icon = src.querySelector('.icon');
+      var bg = icon ? (getComputedStyle(icon).backgroundImage || '') : '';
+      var m = /url\(["']?(.+?)["']?\)/.exec(bg);
+      if (m) url = m[1].replace(/^\/oss\//, '/gs/oss/');
+    }
+    var label = (src.textContent || '').trim().replace(/\s+/g, ' ') || '标记';
+    if (url && chip.dataset.icon !== url) {
+      chip.style.backgroundImage = 'url("' + url + '")';
+      chip.dataset.icon = url;
+    }
+    if (chip.title !== label) chip.title = label;
+  }
+
+  var layerHideUntil = 0;
+  function hideLayerBriefly() {
+    layerHideUntil = Date.now() + 8000;
+    var l = document.getElementById('ct-plus-layer');
+    if (l) l.style.display = 'none';
+  }
+
+  /* 官方「选择备忘标记」弹窗开着的时候，把我们的层藏起来 */
+  function pickerOpen() {
+    var txt = (document.body && document.body.innerText) || '';
+    return txt.indexOf('选择一个备忘标记') >= 0 || txt.indexOf('选择标记') >= 0 || txt.indexOf('自定义笔记') >= 0;
+  }
+
+  function anyModalOpen() {
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var nodes = document.querySelectorAll('#app div, #app section, #app ul');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.closest && el.closest('#ct-plus-layer')) continue;
+      var cs = getComputedStyle(el);
+      if (cs.position !== 'fixed' && cs.position !== 'absolute') continue;
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.2) continue;
+      var z = parseInt(cs.zIndex, 10);
+      if (!(z > 100)) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width * r.height < vw * vh * 0.18) continue;   // 小浮层不算
+      return true;
+    }
+    return false;
+  }
+
   function positionReminders() {
     var ul = document.querySelector('#app ul.circle');
+    var layer = document.getElementById('ct-plus-layer');
+    /* 弹出「添加标记」之类的窗口时，把自己的层收起来，别盖住它 */
+    if (layer) {
+      var hide = pickerOpen() || anyModalOpen() || Date.now() < layerHideUntil;
+      if (!hide) layerHideUntil = 0;
+      layer.style.display = hide ? 'none' : 'block';
+    }
     if (!ul) return;
-    var layer = ensurePlusLayer();
+    layer = ensurePlusLayer();
     var lis = Array.prototype.slice.call(ul.children);
 
     var cr = ul.getBoundingClientRect();
@@ -490,10 +549,9 @@
           layer.appendChild(c);
         }
         c._src = r;
-        var label = (r.textContent || '').trim().slice(0, 8) || '标记';
-        if (c.textContent !== label) c.textContent = label;
-        var w = c.offsetWidth || 26;
-        var h = c.offsetHeight || 22;
+        chipIcon(c, r);
+        var w = c.offsetWidth || 30;
+        var h = c.offsetHeight || 30;
         var d = dist + k * step;
         c.style.left = Math.round(px + ux * d - w / 2) + 'px';
         c.style.top = Math.round(py + uy * d - h / 2) + 'px';
@@ -555,11 +613,14 @@
     var i = playerEls().indexOf(el);
     if (i < 0) return;
     var base = curSet()[i] || { x: 0, y: 0 };
+    var rr = el.getBoundingClientRect();
     dragging = {
       el: el,
       index: i,
       startX: ev.clientX,
       startY: ev.clientY,
+      startCX: rr.left + rr.width / 2,
+      startCY: rr.top + rr.height / 2,
       baseX: base.x,
       baseY: base.y,
       angle: totalAngle(el),
@@ -585,10 +646,16 @@
     var lx = dx * Math.cos(a) - dy * Math.sin(a);
     var ly = dx * Math.sin(a) + dy * Math.cos(a);
 
-    /* 永远靠中间：限制相对原位的偏移量，别拖到屏幕边缘 */
-    var lim = Math.min(window.innerWidth, window.innerHeight) * 0.34;
-    lx = Math.max(-lim, Math.min(lim, lx));
-    ly = Math.max(-lim, Math.min(lim, ly));
+    /* 允许拖到全屏：只把最终位置限制在屏幕内（留 34px 边距） */
+    var margin = 34;
+    var targetX = dragging.startCX + dx;
+    var targetY = dragging.startCY + dy;
+    targetX = Math.max(margin, Math.min(window.innerWidth - margin, targetX));
+    targetY = Math.max(margin, Math.min(window.innerHeight - margin, targetY));
+    dx = targetX - dragging.startCX;
+    dy = targetY - dragging.startCY;
+    lx = dx * Math.cos(a) - dy * Math.sin(a);
+    ly = dx * Math.sin(a) + dy * Math.cos(a);
 
     dragging.el.style.left = Math.round(dragging.baseX + lx) + 'px';
     dragging.el.style.top = Math.round(dragging.baseY + ly) + 'px';
