@@ -269,6 +269,154 @@
     if (hasRoom) push(true);
   }
 
+  /* ---------- 跟随城镇广场：把平板摆的位置映射到魔典里的头像 ---------- */
+  var followOn = true;
+
+  function playerEls() {
+    return Array.prototype.slice.call(document.querySelectorAll('#app .player'));
+  }
+
+  function clearFollow() {
+    playerEls().forEach(function (el) {
+      el.style.transform = '';
+      el.style.zIndex = '';
+    });
+  }
+
+  /* 取元素自身的旋转角（父级旋转会让名字歪掉） */
+  function rotationOf(el) {
+    if (!el) return 0;
+    var m = getComputedStyle(el).transform;
+    if (!m || m === 'none') return 0;
+    var nums = m.replace(/^matrix3?d?\(/, '').replace(/\)$/, '').split(',');
+    if (nums.length < 4) return 0;
+    return Math.atan2(parseFloat(nums[1]), parseFloat(nums[0]));
+  }
+
+  function applyFollow(doc) {
+    var els = playerEls();
+    if (!els.length) return;
+    els.forEach(function (el) { el.style.transform = ''; el.style.zIndex = ''; });
+    /* 横屏时用官方圆形排布，跟随只在竖屏生效（旋转后的坐标系会打架） */
+    if (!followOn || !doc || rotated) return;
+
+    /* 整页被旋转时，元素在屏幕上量到的坐标要换算回应用自己的坐标系 */
+    var W = rotated ? window.innerHeight : window.innerWidth;
+    var H = rotated ? window.innerWidth : window.innerHeight;
+    var vw = window.innerWidth;
+
+    function toLocal(x, y) {
+      if (!rotated) return { x: x, y: y };
+      return { x: y, y: vw - x };
+    }
+
+    var cx = W / 2;
+    var cy = H * 0.46;
+    var radius = Math.min(W, H) * 0.33;
+
+    var layout = doc.layout || {};
+    var roomPlayers = doc.players || [];
+
+    els.forEach(function (el, i) {
+      var rp = roomPlayers[i];
+      if (!rp) return;
+      var pos = layout[rp.id];
+      if (!pos) return;
+
+      var r = el.getBoundingClientRect();
+      var c = toLocal(r.left + r.width / 2, r.top + r.height / 2);
+      var dx = (cx + (pos.x - 0.5) * radius * 2) - c.x;
+      var dy = (cy + (pos.y - 0.5) * radius * 2) - c.y;
+
+      /* 父级是转过的（圆形排布），先把位移换到父级坐标，再反向抵消旋转让名字正着 */
+      var ang = rotationOf(el.parentElement);
+      var lx = dx * Math.cos(-ang) - dy * Math.sin(-ang);
+      var ly = dx * Math.sin(-ang) + dy * Math.cos(-ang);
+      var rot = -ang * 180 / Math.PI;
+
+      el.style.transform = 'translate(' + lx.toFixed(1) + 'px,' + ly.toFixed(1) + 'px)' +
+        (Math.abs(rot) > 0.3 ? ' rotate(' + rot.toFixed(1) + 'deg)' : '');
+      el.style.zIndex = '3';
+    });
+  }
+
+  function reapplyFollow() {
+    if (!hasRoom) return;
+    fetch('/api/room/' + code, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { if (d && d.doc) applyFollow(d.doc); })
+      .catch(function () { /* noop */ });
+  }
+
+  /* ---------- 横屏：整页旋转 90° ---------- */
+  var rotated = false;
+  function toggleRotate() {
+    var app = document.getElementById('app');
+    if (!app) return;
+    rotated = !rotated;
+    if (rotated) {
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      app.style.position = 'fixed';
+      app.style.top = '0';
+      app.style.left = '0';
+      app.style.width = vh + 'px';
+      app.style.height = vw + 'px';
+      app.style.transformOrigin = '0 0';
+      app.style.transform = 'translateX(' + vw + 'px) rotate(90deg)';
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+    } else {
+      app.style.position = '';
+      app.style.top = '';
+      app.style.left = '';
+      app.style.width = '';
+      app.style.height = '';
+      app.style.transformOrigin = '';
+      app.style.transform = '';
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    }
+    var b = document.getElementById('gs-rotate');
+    if (b) b.classList.toggle('on', rotated);
+    var fb = document.getElementById('gs-follow');
+    if (fb) fb.style.opacity = rotated ? '0.45' : '1';   // 横屏时跟随暂时不生效
+    setTimeout(reapplyFollow, 150);
+    setTimeout(reapplyFollow, 600);
+  }
+
+  /* 小工具按钮（旋转 / 跟随） */
+  function smallButton(id, label, bottom, onClick) {
+    if (document.getElementById(id)) return;
+    var b = document.createElement('button');
+    b.id = id;
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = [
+      'position:fixed',
+      'right:14px',
+      'bottom:calc(' + bottom + 'px + env(safe-area-inset-bottom))',
+      'z-index:2147483000',
+      'padding:9px 13px',
+      'border-radius:99px',
+      'border:1px solid rgba(217,185,120,.42)',
+      'background:rgba(20,16,24,.86)',
+      'color:#e8dcc2',
+      'font:600 12.5px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+      'letter-spacing:.06em',
+      'box-shadow:0 10px 26px -10px #000',
+      '-webkit-backdrop-filter:blur(6px)',
+      'backdrop-filter:blur(6px)',
+      '-webkit-tap-highlight-color:transparent'
+    ].join(';');
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick(b);
+    });
+    document.body.appendChild(b);
+  }
+
   function openHint() {
     openOverlay('/xrh' + scriptQuery());
   }
@@ -320,6 +468,19 @@
     hintButton();
     homeButton();
     dealButton();
+    smallButton('gs-rotate', '旋转', 208, function (b) {
+      toggleRotate();
+      toast(b, rotated ? '横屏' : '竖屏');
+    });
+    var fb = smallButton('gs-follow', '跟随', 256, function (b) {
+      followOn = !followOn;
+      if (!followOn) clearFollow(); else reapplyFollow();
+      b.style.borderColor = followOn ? 'rgba(217,185,120,.9)' : 'rgba(217,185,120,.32)';
+      b.style.color = followOn ? '#ffeec2' : '#8d8477';
+      toast(b, followOn ? '头像跟随广场' : '头像用官方布局');
+    });
+    var fbEl = document.getElementById('gs-follow');
+    if (fbEl) { fbEl.style.borderColor = 'rgba(217,185,120,.9)'; fbEl.style.color = '#ffeec2'; }
   }
 
   /* 反向同步：房间里的「座位 → 角色」如果和魔典不一致（比如刚用下发系统抽过），
@@ -363,6 +524,8 @@
           if (!role) return;
           changes.push({ player: sp, role: role });
         });
+        applyFollow(d && d.doc);
+
         if (!changes.length) return;
 
         applying = true;
@@ -383,6 +546,32 @@
   }
 
   if (hasRoom) setInterval(pullRoles, 2500);
+
+  /* 简单提示气泡 */
+  var toastTimer = null;
+  function toast(anchor, text) {
+    var t = document.getElementById('gs-toast') || document.createElement('div');
+    t.id = 'gs-toast';
+    t.textContent = text;
+    t.style.cssText = [
+      'position:fixed', 'left:50%', 'transform:translateX(-50%)',
+      'bottom:calc(300px + env(safe-area-inset-bottom))',
+      'z-index:2147483002', 'padding:8px 14px', 'border-radius:99px',
+      'background:rgba(12,10,16,.92)', 'color:#ffeec2',
+      'border:1px solid rgba(217,185,120,.4)',
+      'font:600 12.5px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+      'pointer-events:none', 'transition:opacity .2s', 'opacity:1'
+    ].join(';');
+    if (!t.parentNode) document.body.appendChild(t);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.style.opacity = '0'; }, 1200);
+  }
+
+  var reTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(reTimer);
+    reTimer = setTimeout(reapplyFollow, 220);
+  });
 
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && hasRoom) { push(true); pullRoles(); }
