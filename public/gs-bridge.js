@@ -95,6 +95,35 @@
     setInterval(function () { push(false); }, 900);
   }
 
+  /* 所有浮动按钮放进同一层，横屏时跟着整页一起旋 */
+  function toolsLayer() {
+    var el = document.getElementById('gs-tools');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'gs-tools';
+      el.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2147483000';
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function rotateToolsLayer() {
+    var el = toolsLayer();
+    if (rotated) {
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      el.style.width = vh + 'px';
+      el.style.height = vw + 'px';
+      el.style.transformOrigin = '0 0';
+      el.style.transform = 'translateX(' + vw + 'px) rotate(90deg)';
+    } else {
+      el.style.width = '';
+      el.style.height = '';
+      el.style.transformOrigin = '';
+      el.style.transform = '';
+    }
+  }
+
   /* 官方网页版加座位只有键盘 [A]，手机上没有键盘。
      触屏设备补一个小按钮，点它等价于按一下 A。 */
   function addSeatButton() {
@@ -105,7 +134,7 @@
     b.textContent = '＋ 座位';
     b.setAttribute('aria-label', '添加座位');
     b.style.cssText = [
-      'position:fixed',
+      'position:absolute',
       'right:14px',
       'bottom:calc(16px + env(safe-area-inset-bottom))',
       'z-index:2147483000',
@@ -119,7 +148,8 @@
       'box-shadow:0 10px 26px -10px #000',
       '-webkit-backdrop-filter:blur(6px)',
       'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent'
+      '-webkit-tap-highlight-color:transparent',
+      'pointer-events:auto'
     ].join(';');
     b.addEventListener('click', function (e) {
       e.preventDefault();
@@ -127,7 +157,7 @@
       var app = document.getElementById('app');
       if (app) app.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', bubbles: true }));
     });
-    document.body.appendChild(b);
+    toolsLayer().appendChild(b);
   }
 
   /* 信息提示：说书人常用的一句话提示工具，点开就是大字号，直接递给玩家看 */
@@ -139,7 +169,7 @@
     b.textContent = '提示';
     b.setAttribute('aria-label', '打开信息提示');
     b.style.cssText = [
-      'position:fixed',
+      'position:absolute',
       'right:14px',
       'bottom:calc(64px + env(safe-area-inset-bottom))',
       'z-index:2147483000',
@@ -153,14 +183,15 @@
       'box-shadow:0 10px 26px -10px #000',
       '-webkit-backdrop-filter:blur(6px)',
       'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent'
+      '-webkit-tap-highlight-color:transparent',
+      'pointer-events:auto'
     ].join(';');
     b.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
       openHint();
     });
-    document.body.appendChild(b);
+    toolsLayer().appendChild(b);
   }
 
   /* 下发身份：传递手机领牌 */
@@ -172,7 +203,7 @@
     b.textContent = '下发';
     b.setAttribute('aria-label', '下发身份');
     b.style.cssText = [
-      'position:fixed',
+      'position:absolute',
       'right:14px',
       'bottom:calc(160px + env(safe-area-inset-bottom))',
       'z-index:2147483000',
@@ -186,7 +217,8 @@
       'box-shadow:0 10px 26px -10px #000',
       '-webkit-backdrop-filter:blur(6px)',
       'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent'
+      '-webkit-tap-highlight-color:transparent',
+      'pointer-events:auto'
     ].join(';');
     b.addEventListener('click', function (e) {
       e.preventDefault();
@@ -197,7 +229,7 @@
       if (sq) q.push(sq);
       openOverlay('/deal' + (q.length ? '?' + q.join('&') : ''));
     });
-    document.body.appendChild(b);
+    toolsLayer().appendChild(b);
   }
 
   function scriptName() {
@@ -246,12 +278,41 @@
 
   /* 工具页用页内浮层打开，关掉就回到魔典原状（不会离开这一页） */
   var hintLayer = null;
+  /* 横屏时把工具浮层也转过去，并按横屏排版打开 */
+  function rotateOverlay() {
+    var frame = document.getElementById('gs-hint-frame');
+    if (!frame) return;
+    var layer = document.getElementById('gs-hint-layer');
+    if (layer) {
+      layer.style.width = '100%';
+      layer.style.height = '100%';
+    }
+    if (rotated) {
+      var vw = window.innerWidth;
+      var vh = window.innerHeight;
+      frame.style.width = vh + 'px';
+      frame.style.height = vw + 'px';
+      frame.style.transformOrigin = '0 0';
+      frame.style.transform = 'translateX(' + vw + 'px) rotate(90deg)';
+    } else {
+      frame.style.width = '100%';
+      frame.style.height = '100%';
+      frame.style.transformOrigin = '';
+      frame.style.transform = '';
+    }
+  }
+
+  function landscapeUrl(u) {
+    if (!rotated || !u) return u;
+    return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'landscape=1';
+  }
+
   function openOverlay(target) {
     if (!hintLayer) {
       hintLayer = document.createElement('div');
       hintLayer.id = 'gs-hint-layer';
       hintLayer.style.cssText = [
-        'position:fixed', 'inset:0', 'z-index:2147483600',
+        'position:absolute', 'inset:0', 'z-index:2147483600',
         'background:#08070b', 'display:none',
         '-webkit-tap-highlight-color:transparent'
       ].join(';');
@@ -276,32 +337,69 @@
       });
     }
     var fr = document.getElementById('gs-hint-frame');
-    if (fr && target) fr.src = target;
+    if (fr && target) fr.src = landscapeUrl(target);
     hintLayer.style.display = 'block';
+    rotateOverlay();
     overlayOpen = true;          // 浮层里在操作（比如下发），暂停回写避免魔典反复重绘
     if (hasRoom) push(true);
   }
 
-  /* ---------- 手机本地摆位：长按/拖动头像换位置，只存在这台手机上 ---------- */
-  var posKey = 'ct.gs.pos.' + (code || 'local');
-  var savedPos = {};
-  try { savedPos = JSON.parse(localStorage.getItem(posKey) || '{}') || {}; } catch (e) { savedPos = {}; }
+  /* ---------- 手机本地摆位：可拖动，横竖屏各存一套 ---------- */
+  var posKey = 'ct.gs.pos2.' + (code || 'local');
+  var posSets = { portrait: {}, landscape: {} };
+  try {
+    var raw = JSON.parse(localStorage.getItem(posKey) || 'null');
+    if (raw && raw.portrait) posSets = raw;
+  } catch (e) { /* noop */ }
+
+  function curSetName() { return rotated ? 'landscape' : 'portrait'; }
+  function curSet() { return posSets[curSetName()] || {}; }
 
   function playerEls() {
     return Array.prototype.slice.call(document.querySelectorAll('#app .player'));
   }
 
+  function savePos() {
+    try { localStorage.setItem(posKey, JSON.stringify(posSets)); } catch (e) { /* noop */ }
+  }
+
+  /* 父级可能是转过的（圆形排布），位移要换算到父级坐标系 */
+  function parentAngle(el) {
+    var pe = el && el.parentElement;
+    if (!pe) return 0;
+    var m = getComputedStyle(pe).transform;
+    if (!m || m === 'none') return 0;
+    var n = m.replace(/^matrix3?d?\(/, '').replace(/\)$/, '').split(',');
+    if (n.length < 4) return 0;
+    return Math.atan2(parseFloat(n[1]), parseFloat(n[0]));
+  }
+
+  /* 拖动时要把屏幕位移换算到「应用自身坐标系」：父级旋转 + 整页旋转 */
+  function totalAngle(el) {
+    var a = parentAngle(el);
+    if (rotated) a += Math.PI / 2;
+    return a;
+  }
+
   function applySavedPos() {
+    var set = curSet();
     playerEls().forEach(function (el, i) {
-      var p = savedPos[i];
-      if (!p) return;
-      el.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)';
+      var p = set[i];
+      if (!p) { el.style.left = ''; el.style.top = ''; return; }
+      el.style.left = p.x + 'px';
+      el.style.top = p.y + 'px';
       el.style.zIndex = '3';
     });
   }
 
-  function savePos() {
-    try { localStorage.setItem(posKey, JSON.stringify(savedPos)); } catch (e) { /* noop */ }
+  /* 切换横竖屏：先存当前，再套另一套；另一套没有就复位 */
+  function switchPosSet() {
+    playerEls().forEach(function (el) {
+      el.style.left = '';
+      el.style.top = '';
+      el.style.zIndex = '';
+    });
+    applySavedPos();
   }
 
   var suppressClickUntil = 0;
@@ -310,7 +408,7 @@
   function beginDrag(el, ev) {
     var i = playerEls().indexOf(el);
     if (i < 0) return;
-    var base = savedPos[i] || { x: 0, y: 0 };
+    var base = curSet()[i] || { x: 0, y: 0 };
     dragging = {
       el: el,
       index: i,
@@ -318,9 +416,10 @@
       startY: ev.clientY,
       baseX: base.x,
       baseY: base.y,
-      moved: false
+      angle: totalAngle(el),
+      moved: false,
+      pointerId: ev.pointerId
     };
-    el.style.zIndex = '9';
   }
 
   function moveDrag(ev) {
@@ -329,26 +428,32 @@
     var dy = ev.clientY - dragging.startY;
     if (!dragging.moved && Math.abs(dx) + Math.abs(dy) > 6) {
       dragging.moved = true;
-      if (!dragging.capture && dragging.pointerId != null) {
-        try { dragging.el.setPointerCapture(dragging.pointerId); dragging.capture = true; } catch (e) { /* noop */ }
+      if (dragging.pointerId != null) {
+        try { dragging.el.setPointerCapture(dragging.pointerId); } catch (e) { /* noop */ }
       }
     }
     if (!dragging.moved) return;
-    dragging.el.style.transform = 'translate(' + (dragging.baseX + dx) + 'px,' + (dragging.baseY + dy) + 'px)';
+
+    /* 把屏幕上的位移换算成父级坐标，否则转过的座位会反向移动 */
+    var a = -dragging.angle;
+    var lx = dx * Math.cos(a) - dy * Math.sin(a);
+    var ly = dx * Math.sin(a) + dy * Math.cos(a);
+    dragging.el.style.left = Math.round(dragging.baseX + lx) + 'px';
+    dragging.el.style.top = Math.round(dragging.baseY + ly) + 'px';
+    dragging.el.style.zIndex = '9';
   }
 
   function endDrag() {
     if (!dragging) return;
     var d = dragging;
     dragging = null;
-    d.el.style.zIndex = d.moved ? '3' : '';
-    if (!d.moved) return;
-    var m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(d.el.style.transform || '');
-    if (m) {
-      savedPos[d.index] = { x: Math.round(parseFloat(m[1])), y: Math.round(parseFloat(m[2])) };
-      savePos();
-    }
-    suppressClickUntil = Date.now() + 400;   // 拖完别再把菜单点出来
+    if (!d.moved) { d.el.style.zIndex = ''; return; }
+    var set = curSet();
+    set[d.index] = { x: parseInt(d.el.style.left, 10) || 0, y: parseInt(d.el.style.top, 10) || 0 };
+    posSets[curSetName()] = set;
+    savePos();
+    d.el.style.zIndex = '3';
+    suppressClickUntil = Date.now() + 400;
   }
 
   function hookDrag() {
@@ -358,9 +463,7 @@
       el.style.touchAction = 'none';
       el.addEventListener('pointerdown', function (ev) {
         if (ev.button && ev.button !== 0) return;
-        beginDrag(el, ev);        // 先只记录起点，不抢指针，轻点还能打开官方菜单
-        dragging.pointerId = ev.pointerId;
-        dragging.capture = false;
+        beginDrag(el, ev);
       });
       el.addEventListener('pointermove', moveDrag);
       el.addEventListener('pointerup', endDrag);
@@ -375,7 +478,6 @@
     }
   }, true);
 
-  /* 座位一变就重新挂钩子并套用保存的位置 */
   var posObserver = null;
   function watchPlayers() {
     var box = document.querySelector('#app .players') || document.querySelector('#app .list') ||
@@ -392,9 +494,13 @@
   }
 
   function resetPos() {
-    savedPos = {};
+    posSets[curSetName()] = {};
     savePos();
-    playerEls().forEach(function (el) { el.style.transform = ''; el.style.zIndex = ''; });
+    playerEls().forEach(function (el) {
+      el.style.left = '';
+      el.style.top = '';
+      el.style.zIndex = '';
+    });
   }
 
   /* ---------- 横屏：整页旋转 90° ---------- */
@@ -433,10 +539,12 @@
       document.documentElement.style.overflow = '';
       document.body.style.overflow = '';
     }
+    rotateToolsLayer();
+    rotateOverlay();
     var b = document.getElementById('gs-rotate');
     if (b) b.classList.toggle('on', rotated);
     void app.offsetWidth;      // 强制同步布局，尺寸立刻生效
-    setTimeout(applySavedPos, 60);
+    setTimeout(switchPosSet, 60);
   }
 
   /* 小工具按钮（旋转 / 跟随） */
@@ -447,7 +555,7 @@
     b.type = 'button';
     b.textContent = label;
     b.style.cssText = [
-      'position:fixed',
+      'position:absolute',
       'right:14px',
       'bottom:calc(' + bottom + 'px + env(safe-area-inset-bottom))',
       'z-index:2147483000',
@@ -461,14 +569,15 @@
       'box-shadow:0 10px 26px -10px #000',
       '-webkit-backdrop-filter:blur(6px)',
       'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent'
+      '-webkit-tap-highlight-color:transparent',
+      'pointer-events:auto'
     ].join(';');
     b.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
       onClick(b);
     });
-    document.body.appendChild(b);
+    toolsLayer().appendChild(b);
   }
 
   function openHint() {
@@ -491,7 +600,7 @@
     b.textContent = '首页';
     b.setAttribute('aria-label', '回首页');
     b.style.cssText = [
-      'position:fixed',
+      'position:absolute',
       'right:14px',
       'bottom:calc(112px + env(safe-area-inset-bottom))',
       'z-index:2147483000',
@@ -505,14 +614,15 @@
       'box-shadow:0 10px 26px -10px #000',
       '-webkit-backdrop-filter:blur(6px)',
       'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent'
+      '-webkit-tap-highlight-color:transparent',
+      'pointer-events:auto'
     ].join(';');
     b.addEventListener('click', function (e) {
       e.preventDefault();
       e.stopPropagation();
       location.href = '/';
     });
-    document.body.appendChild(b);
+    toolsLayer().appendChild(b);
   }
 
   /* 触屏设备：补上有用的浮层按钮（与有没有房间码无关） */
@@ -597,7 +707,7 @@
     t.id = 'gs-toast';
     t.textContent = text;
     t.style.cssText = [
-      'position:fixed', 'left:50%', 'transform:translateX(-50%)',
+      'position:absolute', 'left:50%', 'transform:translateX(-50%)',
       'bottom:calc(300px + env(safe-area-inset-bottom))',
       'z-index:2147483002', 'padding:8px 14px', 'border-radius:99px',
       'background:rgba(12,10,16,.92)', 'color:#ffeec2',

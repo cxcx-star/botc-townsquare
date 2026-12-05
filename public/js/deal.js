@@ -6,6 +6,7 @@
   var $ = function (s) { return document.querySelector(s); };
 
   var q = new URLSearchParams(location.search);
+  if (q.get('landscape') === '1') document.body.classList.add('landscape');
   var code = String(q.get('room') || '').toUpperCase();
   var embedded = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
 

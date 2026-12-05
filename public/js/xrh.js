@@ -28,6 +28,7 @@
   var queue = [];              // { type:'phrase', label } | { type:'role', role }
 
   var query = new URLSearchParams(location.search);
+  if (query.get('landscape') === '1') document.body.classList.add('landscape');
   var onlyEdition = (query.get('edition') || '').toLowerCase();
   var onlyRoles = (query.get('roles') || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
   var scriptName = query.get('name') || '';
