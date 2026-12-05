@@ -464,15 +464,26 @@
 
   var layerHideUntil = 0;
   function hideLayerBriefly() {
-    layerHideUntil = Date.now() + 8000;
+    layerHideUntil = Date.now() + 1200;      // 只遮一下点击瞬间，很快就回来
     var l = document.getElementById('ct-plus-layer');
     if (l) l.style.display = 'none';
   }
 
-  /* 官方「选择备忘标记」弹窗开着的时候，把我们的层藏起来 */
+  /* 官方「选择备忘标记」弹窗真的开着时才算（关掉后立刻恢复显示） */
   function pickerOpen() {
-    var txt = (document.body && document.body.innerText) || '';
-    return txt.indexOf('选择一个备忘标记') >= 0 || txt.indexOf('选择标记') >= 0 || txt.indexOf('自定义笔记') >= 0;
+    var els = document.querySelectorAll('#app div, #app section');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.children.length > 60) continue;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity || '1') < 0.2) continue;
+      if (parseInt(cs.zIndex, 10) < 50) continue;
+      var txt = el.textContent || '';
+      if (txt.indexOf('选择一个备忘标记') < 0) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width > 120 && r.height > 120) return true;
+    }
+    return false;
   }
 
   function anyModalOpen() {
