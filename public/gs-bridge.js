@@ -402,10 +402,10 @@
     btn.className = 'ct-plus';
     btn.textContent = '＋';
     btn.style.cssText = [
-      'position:absolute', 'width:30px', 'height:30px', 'padding:0',
+      'position:absolute', 'width:26px', 'height:26px', 'padding:0',
       'border-radius:50%', 'border:1px solid rgba(200,170,255,.85)',
       'background:rgba(96,70,150,.92)', 'color:#fff',
-      'font:600 18px/1 -apple-system,sans-serif', 'line-height:28px',
+      'font:600 15px/1 -apple-system,sans-serif', 'line-height:24px',
       'box-shadow:0 4px 12px -4px #000', 'pointer-events:auto',
       '-webkit-tap-highlight-color:transparent'
     ].join(';');
@@ -438,7 +438,7 @@
     var face = document.createElement('i');
     face.className = 'ct-rem-icon';
     face.style.cssText = [
-      'width:34px', 'height:34px', 'border-radius:50%', 'display:block',
+      'width:22px', 'height:22px', 'border-radius:50%', 'display:block',
       'background-color:#4a3560', 'background-size:cover', 'background-position:center',
       'border:1px solid rgba(217,185,120,.8)',
       'box-shadow:0 4px 10px -4px #000, inset 0 0 0 1px rgba(255,255,255,.06)'
@@ -446,8 +446,8 @@
     var cap = document.createElement('span');
     cap.className = 'ct-rem-text';
     cap.style.cssText = [
-      'max-width:66px', 'overflow:hidden', 'text-overflow:ellipsis', 'white-space:nowrap',
-      'font:600 9.5px/1.15 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+      'max-width:52px', 'overflow:hidden', 'text-overflow:ellipsis', 'white-space:nowrap',
+      'font:600 8px/1.1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
       'color:#f2e6c8', 'text-shadow:0 1px 3px #000, 0 0 6px #000'
     ].join(';');
     chip.appendChild(face);
@@ -568,8 +568,8 @@
       var uy = dy / len;
 
       var rems = Array.prototype.slice.call(li.querySelectorAll('.reminder:not(.add)'));
-      var step = 52;
-      var dist = pr.width / 2 + 24;
+      var step = 34;
+      var dist = pr.width / 2 + 16;
 
       /* 已有标记：隐藏原件，用克隆排线 */
       rems.forEach(function (r, k) {
@@ -588,7 +588,7 @@
         var d = dist + k * step;
         chipRotate(c);
         c.style.left = Math.round(px + ux * d - w / 2) + 'px';
-        c.style.top = Math.round(py + uy * d - 17) + 'px';
+        c.style.top = Math.round(py + uy * d - 11) + 'px';
       });
 
       /* 「＋」排在标记之后，继续朝圆心 */
@@ -602,8 +602,8 @@
         }
         var d2 = dist + rems.length * step;
         chipRotate(li._ctPlus);
-        li._ctPlus.style.left = Math.round(px + ux * d2 - 15) + 'px';
-        li._ctPlus.style.top = Math.round(py + uy * d2 - 15) + 'px';
+        li._ctPlus.style.left = Math.round(px + ux * d2 - 13) + 'px';
+        li._ctPlus.style.top = Math.round(py + uy * d2 - 13) + 'px';
       }
     });
 
