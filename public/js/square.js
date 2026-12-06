@@ -11,6 +11,16 @@
   }
 
   var box = $('#plates');
+
+  /* 角色 id → 中文名（平板上显示身份时用） */
+  window.CHAR_NAMES = window.CHAR_NAMES || {};
+  fetch('/ct-role-data.json', { cache: 'force-cache' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      var list = (d && d.data && d.data.role) || [];
+      list.forEach(function (r) { if (r && r.id) window.CHAR_NAMES[r.id] = r.name; });
+    })
+    .catch(function () { /* 没网就用 id 兜底 */ });
   var nodes = new Map();
   var doc = Model.newDoc(code);
   var presence = { grimoire: 0, square: 0, total: 0 };
@@ -46,7 +56,8 @@
       '<span class="coin"><b></b></span>' +
       '<span class="nm"></span>' +
       '<span class="stamp">已 亡</span>' +
-      '<span class="token">票</span>';
+      '<span class="token">票</span>' +
+      '<span class="role"><i></i><span></span></span>';
     return el;
   }
 
@@ -61,6 +72,22 @@
     el.querySelector('.nm').textContent = p.name;
     el.querySelector('.coin b').textContent = String(p.seat);
 
+    /* 显示身份（说书人点了「显示身份」才亮出来） */
+    var roleBox = el.querySelector('.role');
+    var revealed = !!doc.reveal && !!p.character;
+    el.classList.toggle('revealed', revealed);
+    if (revealed && roleBox) {
+      var icon = roleBox.querySelector('i');
+      var nm = roleBox.querySelector('span');
+      var url = '/gs/oss/data_file/clocktower/role_icon/' + p.character + '.png';
+      if (icon && icon.dataset.char !== p.character) {
+        icon.style.backgroundImage = 'url("' + url + '")';
+        icon.dataset.char = p.character;
+      }
+      var cn = (window.CHAR_NAMES && window.CHAR_NAMES[p.character]) || p.character;
+      if (nm && nm.textContent !== cn) nm.textContent = cn;
+    }
+
     if (animate && prev !== p.status) {
       el.classList.remove('flash', 'revive');
       void el.offsetWidth;
@@ -71,6 +98,38 @@
     }
   }
 
+  /* 手机上的「信息提示」正在展示什么，平板就同步显示什么 */
+  function renderHint(items) {
+    var bar = document.getElementById('hintBar');
+    var box = document.getElementById('hintItems');
+    if (!bar || !box) return;
+    if (!items.length) {
+      bar.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    bar.hidden = false;
+    var html = '';
+    var tokens = [];
+    items.forEach(function (it) {
+      if (!it) return;
+      if (it.kind === 'role') {
+        tokens.push('<span class="hint-token" title="' + (it.name || '') + '" style="background-image:url(\'/gs/oss/data_file/clocktower/role_icon/' + it.id + '.png\')"></span>');
+      } else {
+        if (tokens.length) { html += '<div class="hint-tokens">' + tokens.join('') + '</div>'; tokens = []; }
+        html += '<div class="hint-text">' + escapeHtml(it.text) + '</div>';
+      }
+    });
+    if (tokens.length) html += '<div class="hint-tokens">' + tokens.join('') + '</div>';
+    box.innerHTML = html;
+  }
+
+  function escapeHtml(t) {
+    return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+
   function render(next) {
     doc = next;
     document.body.dataset.phase = doc.meta.phase === 'night' ? 'night' : 'day';
@@ -78,6 +137,9 @@
     $('#scriptName').textContent = doc.meta.scriptName || '暗流涌动';
     $('#phaseLine').textContent = (doc.meta.phase === 'night' ? '夜晚' : '白天') + ' · 第 ' + doc.meta.day + ' 天';
     $('#codeChip').textContent = doc.code;
+
+    renderHint(doc.hint || []);
+    if (window.refreshRevealBtn) window.refreshRevealBtn();
 
     var c = Model.counts(doc);
     $('#cAlive').textContent = c.alive;
@@ -412,6 +474,39 @@
     var btn = $('#btnStyle');
     if (btn) btn.textContent = style === 'official' ? '样式：官方魔典' : '样式：羊皮纸';
   }
+
+  /* 显示身份：点了先弹二次确认 */
+  (function bindReveal() {
+    var btn = document.getElementById('btnReveal');
+    var mask = document.getElementById('revealConfirm');
+    if (!btn || !mask) return;
+
+    function refresh() {
+      var on = !!(doc && doc.reveal);
+      btn.textContent = on ? '隐藏身份' : '显示身份';
+      btn.classList.toggle('danger', on);
+    }
+    refresh();
+    window.refreshRevealBtn = refresh;
+
+    btn.addEventListener('click', function () {
+      if (doc && doc.reveal) {
+        store.send({ type: 'reveal', on: false });
+        return;
+      }
+      mask.hidden = false;
+    });
+    document.getElementById('btnRevealCancel').addEventListener('click', function () {
+      mask.hidden = true;
+    });
+    document.getElementById('btnRevealOk').addEventListener('click', function () {
+      mask.hidden = true;
+      store.send({ type: 'reveal', on: true });
+    });
+    mask.addEventListener('click', function (e) {
+      if (e.target === mask) mask.hidden = true;
+    });
+  })();
 
   $('#btnStyle').addEventListener('click', function () {
     style = style === 'official' ? 'paper' : 'official';

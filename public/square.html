@@ -26,6 +26,11 @@
   </div>
   <div class="plates" id="plates"></div>
 
+  <!-- 说书人提示同步显示 -->
+  <div class="hint-bar" id="hintBar" hidden>
+    <div class="hint-items" id="hintItems"></div>
+  </div>
+
   <div class="empty" id="empty" hidden>
     <p class="kicker">Town Square</p>
     <h2>等待魔典连接</h2>
@@ -65,9 +70,22 @@
     <button class="tool" id="btnWatch" type="button">官方房间</button>
     <button class="tool" id="btnArrange" type="button">自动排列</button>
     <button class="tool" id="btnLock" type="button">解锁摆位</button>
+    <button class="tool" id="btnReveal" type="button">显示身份</button>
     <button class="tool" id="btnFull" type="button">全屏</button>
   </div>
 </footer>
+
+<!-- 显示身份的二次确认 -->
+<div class="confirm" id="revealConfirm" hidden>
+  <div class="confirm-box">
+    <h3>在城镇广场显示所有身份？</h3>
+    <p>所有人的角色图标与名字会直接显示在名牌下方，桌上的人都能看到。</p>
+    <div class="confirm-actions">
+      <button class="tool" id="btnRevealCancel" type="button">取消</button>
+      <button class="tool danger" id="btnRevealOk" type="button">确认显示</button>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 

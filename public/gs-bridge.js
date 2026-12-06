@@ -837,7 +837,11 @@
   }
 
   function openHint() {
-    openOverlay('/xrh' + scriptQuery());
+    var q = scriptQuery().replace(/^\?/, '');
+    var parts = [];
+    if (hasRoom) parts.push('room=' + encodeURIComponent(code));
+    if (q) parts.push(q);
+    openOverlay('/xrh' + (parts.length ? '?' + parts.join('&') : ''));
   }
 
   if (hasRoom) {

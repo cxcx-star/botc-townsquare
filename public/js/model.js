@@ -53,7 +53,9 @@
       updatedAt: nowMs(),
       meta: Object.assign({}, DEFAULT_META),
       players: [],
-      layout: {}
+      layout: {},
+      hint: [],
+      reveal: false
     };
   }
 
@@ -130,11 +132,25 @@
         };
       }
     });
+    /* 说书人正在展示的提示内容（平板同步显示） */
+    var rawHint = Array.isArray(raw.hint) ? raw.hint : [];
+    doc.hint = rawHint.slice(0, 12).map(function (it) {
+      if (!it || typeof it !== 'object') return null;
+      if (it.kind === 'role') {
+        var rid = text(it.id, 32);
+        if (!rid) return null;
+        return { kind: 'role', id: rid, name: text(it.name, 16) };
+      }
+      var tx = text(it.text, 40);
+      return tx ? { kind: 'text', text: tx } : null;
+    }).filter(Boolean);
+    doc.reveal = !!raw.reveal;
+
     relayoutAuto(doc);
     return doc;
   }
 
-  var INTENTS = ['seed', 'add', 'remove', 'rename', 'status', 'character', 'move', 'layout', 'meta', 'reset', 'traveller'];
+  var INTENTS = ['seed', 'add', 'remove', 'rename', 'status', 'character', 'move', 'layout', 'meta', 'reset', 'traveller', 'hint', 'reveal'];
 
   /* 所有写入都走这里：服务器应用后广播；手机端本地先应用一次做乐观更新。 */
   function applyIntent(doc, intent) {
@@ -194,6 +210,20 @@
           auto: l.auto !== false
         };
       });
+    } else if (type === 'hint') {
+      var items = Array.isArray(intent.items) ? intent.items.slice(0, 12) : [];
+      doc.hint = items.map(function (it) {
+        if (!it || typeof it !== 'object') return null;
+        if (it.kind === 'role') {
+          var rid = text(it.id, 32);
+          if (!rid) return null;
+          return { kind: 'role', id: rid, name: text(it.name, 16) };
+        }
+        var tx = text(it.text, 40);
+        return tx ? { kind: 'text', text: tx } : null;
+      }).filter(Boolean);
+    } else if (type === 'reveal') {
+      doc.reveal = !!intent.on;
     } else if (type === 'meta') {
       if (intent.phase && PHASES.indexOf(intent.phase) >= 0) doc.meta.phase = intent.phase;
       if (intent.day != null) doc.meta.day = int(intent.day, 1, 99, doc.meta.day);

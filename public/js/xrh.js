@@ -34,6 +34,25 @@
   var scriptName = query.get('name') || '';
   var embedded = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
 
+  /* 平板同步：把当前展示的内容写进房间，广场会实时显示 */
+  var roomCode = String(query.get('room') || '').toUpperCase();
+
+  function syncHint(items) {
+    if (!/^[A-Z0-9]{4}$/.test(roomCode)) return;
+    fetch('/api/room/' + roomCode + '/intent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'hint', items: items || [] })
+    }).catch(function () { /* 离线就跳过 */ });
+  }
+
+  function currentHintItems() {
+    return queue.map(function (it) {
+      if (it.type === 'role') return { kind: 'role', id: it.role.id, name: it.role.name };
+      return { kind: 'text', text: it.label };
+    });
+  }
+
   /* ---------- 数据 ---------- */
   function loadRoles() {
     return fetch('/ct-role-data.json', { cache: 'force-cache' })
@@ -88,6 +107,7 @@
   function clearQueue() {
     queue = [];
     renderAll();
+    if ($('#show').hidden) syncHint([]);
   }
 
   function renderAll() {
@@ -228,6 +248,7 @@
     $('#show').hidden = false;
     $('#back').hidden = false;
     setClose(false);
+    syncHint(currentHintItems());
     fitShow();
   }
 
@@ -249,6 +270,7 @@
   }
 
   function closeDisplay() {
+    syncHint([]);
     $('#show').hidden = true;
     if ($('#sheet').hidden) { $('#back').hidden = true; setClose(true); }
   }
