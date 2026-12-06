@@ -80,6 +80,21 @@
     });
   }
 
+  /* 没带房间码时：如果只有一个房间，自动接上（否则提示/身份这些同步功能用不了） */
+  function adoptRoomIfNeeded() {
+    if (hasRoom) return;
+    fetch('/api/rooms', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        var rooms = (d && d.rooms) || [];
+        if (rooms.length !== 1 || !rooms[0].code) return;
+        var u = new URL(location.href);
+        u.searchParams.set('room', rooms[0].code);
+        location.replace(u.toString());
+      })
+      .catch(function () { /* 离线就跳过 */ });
+  }
+
   function start() {
     store = getStore();
     if (!store) {
@@ -126,112 +141,8 @@
 
   /* 官方网页版加座位只有键盘 [A]，手机上没有键盘。
      触屏设备补一个小按钮，点它等价于按一下 A。 */
-  function addSeatButton() {
-    if (document.getElementById('gs-add-seat')) return;
-    var b = document.createElement('button');
-    b.id = 'gs-add-seat';
-    b.type = 'button';
-    b.textContent = '＋ 座位';
-    b.setAttribute('aria-label', '添加座位');
-    b.style.cssText = [
-      'position:absolute',
-      'right:14px',
-      'bottom:calc(16px + env(safe-area-inset-bottom))',
-      'z-index:2147483000',
-      'padding:10px 15px',
-      'border-radius:99px',
-      'border:1px solid rgba(226,200,150,.5)',
-      'background:rgba(22,17,12,.84)',
-      'color:#f0e2c4',
-      'font:600 13px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
-      'letter-spacing:.08em',
-      'box-shadow:0 10px 26px -10px #000',
-      '-webkit-backdrop-filter:blur(6px)',
-      'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent',
-      'pointer-events:auto'
-    ].join(';');
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      var app = document.getElementById('app');
-      if (app) app.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', bubbles: true }));
-    });
-    toolsLayer().appendChild(b);
-  }
-
   /* 信息提示：说书人常用的一句话提示工具，点开就是大字号，直接递给玩家看 */
-  function hintButton() {
-    if (document.getElementById('gs-hint')) return;
-    var b = document.createElement('button');
-    b.id = 'gs-hint';
-    b.type = 'button';
-    b.textContent = '提示';
-    b.setAttribute('aria-label', '打开信息提示');
-    b.style.cssText = [
-      'position:absolute',
-      'right:14px',
-      'bottom:calc(64px + env(safe-area-inset-bottom))',
-      'z-index:2147483000',
-      'padding:10px 15px',
-      'border-radius:99px',
-      'border:1px solid rgba(204,4,255,.45)',
-      'background:rgba(28,16,34,.86)',
-      'color:#e9d5ff',
-      'font:600 13px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
-      'letter-spacing:.08em',
-      'box-shadow:0 10px 26px -10px #000',
-      '-webkit-backdrop-filter:blur(6px)',
-      'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent',
-      'pointer-events:auto'
-    ].join(';');
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      openHint();
-    });
-    toolsLayer().appendChild(b);
-  }
-
   /* 下发身份：传递手机领牌 */
-  function dealButton() {
-    if (document.getElementById('gs-deal')) return;
-    var b = document.createElement('button');
-    b.id = 'gs-deal';
-    b.type = 'button';
-    b.textContent = '下发';
-    b.setAttribute('aria-label', '下发身份');
-    b.style.cssText = [
-      'position:absolute',
-      'right:14px',
-      'bottom:calc(160px + env(safe-area-inset-bottom))',
-      'z-index:2147483000',
-      'padding:10px 15px',
-      'border-radius:99px',
-      'border:1px solid rgba(127,201,138,.45)',
-      'background:rgba(16,28,20,.86)',
-      'color:#cdebd2',
-      'font:600 13px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
-      'letter-spacing:.08em',
-      'box-shadow:0 10px 26px -10px #000',
-      '-webkit-backdrop-filter:blur(6px)',
-      'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent',
-      'pointer-events:auto'
-    ].join(';');
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      var q = [];
-      if (hasRoom) q.push('room=' + encodeURIComponent(code));
-      var sq = scriptQuery().replace(/^\?/, '');
-      if (sq) q.push(sq);
-      openOverlay('/deal' + (q.length ? '?' + q.join('&') : ''));
-    });
-    toolsLayer().appendChild(b);
-  }
-
   function scriptName() {
     try {
       var st = (store || getStore());
@@ -783,6 +694,146 @@
   }, true);
 
   var posObserver = null;
+  /* ---------- 右侧浮动按钮：提示独立，其余收进「更多」 ---------- */
+  var BTN_BASE = [
+    'position:absolute',
+    'right:14px',
+    'z-index:2147483000',
+    'pointer-events:auto',
+    '-webkit-tap-highlight-color:transparent',
+    'box-shadow:0 10px 26px -10px #000',
+    '-webkit-backdrop-filter:blur(6px)',
+    'backdrop-filter:blur(6px)',
+    'font:600 13px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
+    'letter-spacing:.06em'
+  ].join(';');
+
+  function mkBtn(id, label, extra) {
+    var b = document.createElement('button');
+    b.id = id;
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = BTN_BASE + ';' + (extra || '');
+    return b;
+  }
+
+  /* 提示：单独一个显眼按钮 */
+  function hintButton() {
+    if (document.getElementById('gs-hint')) return;
+    var b = mkBtn('gs-hint', '提示', [
+      'bottom:calc(16px + env(safe-area-inset-bottom))',
+      'padding:11px 17px',
+      'border-radius:99px',
+      'border:1px solid rgba(204,4,255,.5)',
+      'background:rgba(28,16,34,.88)',
+      'color:#e9d5ff'
+    ].join(';'));
+    b.setAttribute('aria-label', '打开信息提示');
+    b.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      openHint();
+    });
+    toolsLayer().appendChild(b);
+  }
+
+  /* 其余按钮：收进「更多」面板 */
+  function moreButton() {
+    if (document.getElementById('gs-more')) return;
+    var layer = toolsLayer();
+
+    var panel = document.createElement('div');
+    panel.id = 'gs-more-panel';
+    panel.style.cssText = [
+      'position:absolute',
+      'right:14px',
+      'bottom:calc(112px + env(safe-area-inset-bottom))',
+      'z-index:2147483000',
+      'display:none',
+      'flex-direction:column',
+      'gap:8px',
+      'align-items:flex-end',
+      'pointer-events:auto'
+    ].join(';');
+    layer.appendChild(panel);
+
+    function close() {
+      panel.style.display = 'none';
+      toggle.textContent = '更多';
+    }
+
+    function item(id, label, onClick) {
+      var b = mkBtn(id, label, [
+        'position:relative',
+        'right:0',
+        'padding:11px 16px',
+        'border-radius:12px',
+        'border:1px solid rgba(226,200,150,.45)',
+        'background:rgba(22,17,12,.92)',
+        'color:#f0e2c4',
+        'box-shadow:none'
+      ].join(';'));
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        onClick(b);
+      });
+      panel.appendChild(b);
+      return b;
+    }
+
+    item('gs-add-seat', '＋ 座位', function () {
+      var app = document.getElementById('app');
+      if (app) app.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', bubbles: true }));
+    });
+
+    item('gs-deal', '下发身份', function () {
+      var q = [];
+      if (hasRoom) q.push('room=' + encodeURIComponent(code));
+      var sq = scriptQuery().replace(/^\?/, '');
+      if (sq) q.push(sq);
+      openOverlay('/deal' + (q.length ? '?' + q.join('&') : ''));
+    });
+
+    item('gs-reveal', '显示身份', function () { toggleReveal(); });
+    item('gs-reset', '复位头像', function () { resetPos(); });
+    item('gs-rotate', '旋转横屏', function () { toggleRotate(); });
+    item('gs-home', '回首页', function () { location.href = '/'; });
+
+    var toggle = mkBtn('gs-more', '更多', [
+      'bottom:calc(64px + env(safe-area-inset-bottom))',
+      'padding:11px 17px',
+      'border-radius:99px',
+      'border:1px solid rgba(226,200,150,.45)',
+      'background:rgba(22,17,12,.88)',
+      'color:#f0e2c4'
+    ].join(';'));
+    toggle.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (panel.style.display === 'flex') close();
+      else { panel.style.display = 'flex'; toggle.textContent = '收起'; }
+    });
+    layer.appendChild(toggle);
+
+    window.__refreshRevealItem = function () {
+      var b = document.getElementById('gs-reveal');
+      if (!b) return;
+      b.textContent = revealOn ? '盖住身份' : '显示身份';
+      b.style.borderColor = revealOn ? 'rgba(220,120,110,.7)' : 'rgba(226,200,150,.45)';
+      b.style.color = revealOn ? '#ffd9d2' : '#f0e2c4';
+    };
+  }
+
+  /* 触屏设备：提示独立显示，其余折叠进「更多」 */
+  function setupButtons() {
+    if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
+    hintButton();
+    moreButton();
+    if (window.__refreshRevealItem) window.__refreshRevealItem();
+  }
+
   function watchPlayers() {
     var box = document.querySelector('#app .players') || document.querySelector('#app .list') ||
       (document.querySelector('#app .player') || {}).parentElement;
@@ -853,38 +904,6 @@
   }
 
   /* 小工具按钮（旋转 / 跟随） */
-  function smallButton(id, label, bottom, onClick) {
-    if (document.getElementById(id)) return;
-    var b = document.createElement('button');
-    b.id = id;
-    b.type = 'button';
-    b.textContent = label;
-    b.style.cssText = [
-      'position:absolute',
-      'right:14px',
-      'bottom:calc(' + bottom + 'px + env(safe-area-inset-bottom))',
-      'z-index:2147483000',
-      'padding:9px 13px',
-      'border-radius:99px',
-      'border:1px solid rgba(217,185,120,.42)',
-      'background:rgba(20,16,24,.86)',
-      'color:#e8dcc2',
-      'font:600 12.5px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
-      'letter-spacing:.06em',
-      'box-shadow:0 10px 26px -10px #000',
-      '-webkit-backdrop-filter:blur(6px)',
-      'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent',
-      'pointer-events:auto'
-    ].join(';');
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      onClick(b);
-    });
-    toolsLayer().appendChild(b);
-  }
-
   function openHint() {
     var q = scriptQuery().replace(/^\?/, '');
     var parts = [];
@@ -900,61 +919,9 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setupButtons);
   else setupButtons();
-
-  function homeButton() {
-    if (document.getElementById('gs-home')) return;
-    var b = document.createElement('button');
-    b.id = 'gs-home';
-    b.type = 'button';
-    b.textContent = '首页';
-    b.setAttribute('aria-label', '回首页');
-    b.style.cssText = [
-      'position:absolute',
-      'right:14px',
-      'bottom:calc(112px + env(safe-area-inset-bottom))',
-      'z-index:2147483000',
-      'padding:10px 15px',
-      'border-radius:99px',
-      'border:1px solid rgba(226,200,150,.35)',
-      'background:rgba(18,14,10,.8)',
-      'color:#cfc0a4',
-      'font:600 13px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif',
-      'letter-spacing:.08em',
-      'box-shadow:0 10px 26px -10px #000',
-      '-webkit-backdrop-filter:blur(6px)',
-      'backdrop-filter:blur(6px)',
-      '-webkit-tap-highlight-color:transparent',
-      'pointer-events:auto'
-    ].join(';');
-    b.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      location.href = '/';
-    });
-    toolsLayer().appendChild(b);
-  }
+  adoptRoomIfNeeded();
 
   /* 触屏设备：补上有用的浮层按钮（与有没有房间码无关） */
-  function setupButtons() {
-    if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
-    addSeatButton();
-    hintButton();
-    homeButton();
-    dealButton();
-    smallButton('gs-rotate', '旋转', 208, function (b) {
-      toggleRotate();
-      toast(b, rotated ? '横屏' : '竖屏');
-    });
-    smallButton('gs-reset', '复位', 256, function (b) {
-      resetPos();
-      toast(b, '头像回到原位');
-    });
-    var revealBtn = smallButton('gs-reveal', '显示身份', 304, function (b) {
-      toggleReveal(b);
-    });
-    refreshRevealLabel();
-  }
-
   /* 反向同步：房间里的「座位 → 角色」如果和魔典不一致（比如刚用下发系统抽过），
      就把房间的角色写回魔典的 store，魔典界面当场刷新。 */
   var pullInflight = false;
