@@ -43,16 +43,34 @@ export async function onRequest(context) {
     try {
       const res = await fetch(UPSTREAM + '/api/health');
       const data = await res.json();
-      return new Response(JSON.stringify(Object.assign({}, data, { transport: 'poll', pages: true })), {
+      return new Response(JSON.stringify(Object.assign({}, data, { transport: 'auto', pages: true })), {
         status: 200,
         headers: JSON_HEADERS,
       });
     } catch (err) {
-      return new Response(JSON.stringify({ ok: false, error: String(err), transport: 'poll' }), {
+      return new Response(JSON.stringify({ ok: false, error: String(err), transport: 'auto' }), {
         status: 502,
         headers: JSON_HEADERS,
       });
     }
+  }
+
+  /* SSE 订阅：必须把上游的流原样转给浏览器，不能先读完再返回 */
+  if (/\/api\/room\/[A-Za-z0-9]{4}\/stream$/.test(url.pathname)) {
+    const res = await fetch(UPSTREAM + url.pathname + url.search, {
+      method: 'GET',
+      headers: { Accept: 'text/event-stream' },
+    });
+    return new Response(res.body, {
+      status: res.status,
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'Connection': 'keep-alive',
+        'X-Accel-Buffering': 'no',
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
   }
 
   try {
