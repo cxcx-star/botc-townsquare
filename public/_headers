@@ -1,14 +1,8 @@
 /gs-bridge.js
-  Cache-Control: no-store
+  Cache-Control: no-cache
 
 /js/*
-  Cache-Control: no-store
+  Cache-Control: no-cache
 
 /css/*
-  Cache-Control: no-store
-
-/xrh
-  Cache-Control: no-store
-
-/deal
-  Cache-Control: no-store
+  Cache-Control: no-cache

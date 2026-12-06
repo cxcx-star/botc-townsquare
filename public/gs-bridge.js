@@ -218,7 +218,7 @@
     return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'landscape=1';
   }
 
-  function openOverlay(target) {
+  function ensureOverlay(target) {
     if (!hintLayer) {
       hintLayer = document.createElement('div');
       hintLayer.id = 'gs-hint-layer';
@@ -247,12 +247,31 @@
         }
       });
     }
+    return hintLayer;
+  }
+
+  function openOverlay(target) {
+    ensureOverlay(target);
     var fr = document.getElementById('gs-hint-frame');
-    if (fr && target) fr.src = landscapeUrl(target);
+    if (fr && target) {
+      var want = new URL(landscapeUrl(target), location.href).href;
+      if (fr.src !== want) fr.src = want;      // 地址没变就别重载（否则每次都黑一下）
+    }
     hintLayer.style.display = 'block';
     rotateOverlay();
     overlayOpen = true;          // 浮层里在操作（比如下发），暂停回写避免魔典反复重绘
     if (hasRoom) push(true);
+  }
+
+  /* 空闲时就把提示页加载好，点「提示」直接显示，不用等 */
+  function preloadHint() {
+    if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
+    var q = scriptQuery().replace(/^\?/, '');
+    var parts = [];
+    if (hasRoom) parts.push('room=' + encodeURIComponent(code));
+    if (q) parts.push(q);
+    var url = '/xrh' + (parts.length ? '?' + parts.join('&') : '');
+    ensureOverlay(url);
   }
 
   /* ---------- 平板显示身份（说书人控制） ---------- */
@@ -831,6 +850,7 @@
     if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
     hintButton();
     moreButton();
+    setTimeout(preloadHint, 1500);
     if (window.__refreshRevealItem) window.__refreshRevealItem();
   }
 

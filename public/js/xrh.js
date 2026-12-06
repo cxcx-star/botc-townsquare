@@ -54,24 +54,43 @@
   }
 
   /* ---------- 数据 ---------- */
+  var ROLES_CACHE = 'ct.roles.v1';
+  var ROLES_TTL = 7 * 24 * 3600 * 1000;
+
+  function applyRoles(list) {
+    roles = list
+      .filter(function (r) { return r && r.name && r.team !== 'fabled'; })
+      .map(function (r) {
+        return {
+          id: r.id,
+          name: r.name,
+          team: r.team || '',
+          edition: r.edition || '',
+          ability: r.ability || '',
+          image: String(r.image || '').replace(/^\/oss\//, '/gs/oss/')
+        };
+      })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'zh'); });
+    buildScriptPool();
+    preloadIcons();
+  }
+
+  /* 角色表缓存到本地：第二次打开就不用再等网络 */
   function loadRoles() {
-    return fetch('/ct-role-data.json', { cache: 'force-cache' })
+    try {
+      var c = JSON.parse(localStorage.getItem(ROLES_CACHE) || 'null');
+      if (c && c.list && c.list.length > 50 && Date.now() - c.t < ROLES_TTL) {
+        applyRoles(c.list);
+        return Promise.resolve();
+      }
+    } catch (e) { /* 坏了就重新拉 */ }
+
+    return fetch('/ct-role-data.json')
       .then(function (r) { return r.json(); })
       .then(function (d) {
         var list = (d && d.data && d.data.role) || [];
-        roles = list
-          .filter(function (r) { return r && r.name && r.team !== 'fabled'; })
-          .map(function (r) {
-            return {
-              id: r.id,
-              name: r.name,
-              team: r.team || '',
-              edition: r.edition || '',
-              image: String(r.image || '').replace(/^\/oss\//, '/gs/oss/')
-            };
-          })
-          .sort(function (a, b) { return a.name.localeCompare(b.name, 'zh'); });
-        buildPool();
+        try { localStorage.setItem(ROLES_CACHE, JSON.stringify({ t: Date.now(), list: list })); } catch (e) { /* noop */ }
+        applyRoles(list);
       })
       .catch(function () { roles = []; pool = []; });
   }
