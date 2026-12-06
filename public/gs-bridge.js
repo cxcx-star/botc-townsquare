@@ -228,11 +228,29 @@
         '-webkit-tap-highlight-color:transparent'
       ].join(';');
 
+      hintLayer.style.background = 'transparent';
+
+      var loading = document.createElement('div');
+      loading.id = 'gs-hint-loading';
+      loading.textContent = '载入中…';
+      loading.style.cssText = [
+        'position:absolute', 'left:50%', 'top:50%', 'transform:translate(-50%,-50%)',
+        'z-index:2', 'color:#d9b978', 'font:600 15px/1 -apple-system,sans-serif',
+        'letter-spacing:.12em', 'opacity:.9', 'pointer-events:none',
+        'text-shadow:0 2px 10px #000'
+      ].join(';');
+      hintLayer.appendChild(loading);
+
       var frame = document.createElement('iframe');
       frame.id = 'gs-hint-frame';
       frame.setAttribute('title', '工具');
-      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:#08070b';
+      frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;opacity:0;transition:opacity .15s ease';
       frame.src = target || '/xrh';
+      frame.addEventListener('load', function () {
+        frame.style.opacity = '1';
+        var l = document.getElementById('gs-hint-loading');
+        if (l) l.style.display = 'none';
+      });
 
       hintLayer.appendChild(frame);
       document.body.appendChild(hintLayer);
@@ -271,6 +289,8 @@
     if (hasRoom) parts.push('room=' + encodeURIComponent(code));
     if (q) parts.push(q);
     var url = '/xrh' + (parts.length ? '?' + parts.join('&') : '');
+    /* 顺手把角色表拉进浏览器缓存，工具页里的 fetch 就能命中 */
+    fetch('/ct-role-data.json', { cache: 'force-cache' }).catch(function () { /* noop */ });
     ensureOverlay(url);
   }
 
@@ -850,7 +870,9 @@
     if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
     hintButton();
     moreButton();
-    setTimeout(preloadHint, 1500);
+    /* 尽早开始预加载：不等图片全部加载完（官方素材很大） */
+    setTimeout(preloadHint, 300);
+    window.addEventListener('load', function () { setTimeout(preloadHint, 60); });
     if (window.__refreshRevealItem) window.__refreshRevealItem();
   }
 
