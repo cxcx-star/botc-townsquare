@@ -284,6 +284,8 @@
   /* 空闲时就把提示页加载好，点「提示」直接显示，不用等 */
   function preloadHint() {
     if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
+    var st = (store || getStore());
+    if (!st || !st.state) { setTimeout(preloadHint, 400); return; }   // 等魔典初始化好再带着剧本预加载
     var q = scriptQuery().replace(/^\?/, '');
     var parts = [];
     if (hasRoom) parts.push('room=' + encodeURIComponent(code));
