@@ -139,7 +139,7 @@
     $('#codeChip').textContent = doc.code;
 
     renderHint(doc.hint || []);
-    if (window.refreshRevealBtn) window.refreshRevealBtn();
+    document.body.dataset.reveal = doc.reveal ? '1' : '0';
 
     var c = Model.counts(doc);
     $('#cAlive').textContent = c.alive;
@@ -474,39 +474,6 @@
     var btn = $('#btnStyle');
     if (btn) btn.textContent = style === 'official' ? '样式：官方魔典' : '样式：羊皮纸';
   }
-
-  /* 显示身份：点了先弹二次确认 */
-  (function bindReveal() {
-    var btn = document.getElementById('btnReveal');
-    var mask = document.getElementById('revealConfirm');
-    if (!btn || !mask) return;
-
-    function refresh() {
-      var on = !!(doc && doc.reveal);
-      btn.textContent = on ? '隐藏身份' : '显示身份';
-      btn.classList.toggle('danger', on);
-    }
-    refresh();
-    window.refreshRevealBtn = refresh;
-
-    btn.addEventListener('click', function () {
-      if (doc && doc.reveal) {
-        store.send({ type: 'reveal', on: false });
-        return;
-      }
-      mask.hidden = false;
-    });
-    document.getElementById('btnRevealCancel').addEventListener('click', function () {
-      mask.hidden = true;
-    });
-    document.getElementById('btnRevealOk').addEventListener('click', function () {
-      mask.hidden = true;
-      store.send({ type: 'reveal', on: true });
-    });
-    mask.addEventListener('click', function (e) {
-      if (e.target === mask) mask.hidden = true;
-    });
-  })();
 
   $('#btnStyle').addEventListener('click', function () {
     style = style === 'official' ? 'paper' : 'official';

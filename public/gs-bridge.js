@@ -344,6 +344,55 @@
     if (hasRoom) push(true);
   }
 
+  /* ---------- 平板显示身份（说书人控制） ---------- */
+  var revealOn = false;
+
+  function refreshRevealLabel() {
+    var b = document.getElementById('gs-reveal');
+    if (!b) return;
+    b.textContent = revealOn ? '盖住身份' : '显示身份';
+    b.style.borderColor = revealOn ? 'rgba(220,120,110,.75)' : 'rgba(217,185,120,.42)';
+    b.style.color = revealOn ? '#ffd9d2' : '#e8dcc2';
+  }
+
+  function sendReveal(on) {
+    revealOn = on;
+    refreshRevealLabel();
+    if (!hasRoom) return;
+    fetch('/api/room/' + code + '/intent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'reveal', on: on })
+    }).catch(function () { /* 离线跳过 */ });
+  }
+
+  function confirmReveal() {
+    var mask = document.createElement('div');
+    mask.id = 'gs-reveal-mask';
+    mask.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;background:rgba(4,3,6,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)';
+    mask.innerHTML =
+      '<div style="width:min(360px,84vw);padding:22px;border-radius:18px;background:linear-gradient(180deg,#1b1622,#120f17);border:1px solid rgba(217,185,120,.4);text-align:center">' +
+      '<h3 style="margin:0 0 10px;font-size:17px;color:#f3e3bd">在平板显示所有身份？</h3>' +
+      '<p style="margin:0 0 18px;font-size:13px;line-height:1.7;color:#a99b89">城镇广场每个名牌下会露出角色图标与名字，桌上的人都看得见。</p>' +
+      '<div style="display:flex;gap:10px;justify-content:center">' +
+      '<button type="button" id="gs-reveal-cancel" style="flex:1;padding:11px;border-radius:11px;border:1px solid rgba(255,255,255,.14);background:rgba(30,24,36,.9);color:#b9ab99;font:600 14px/1 inherit">取消</button>' +
+      '<button type="button" id="gs-reveal-ok" style="flex:1;padding:11px;border-radius:11px;border:1px solid rgba(220,120,110,.6);background:rgba(80,30,30,.7);color:#ffd9d2;font:700 14px/1 inherit">确认显示</button>' +
+      '</div></div>';
+    document.body.appendChild(mask);
+    function close() { mask.remove(); }
+    mask.addEventListener('click', function (e) { if (e.target === mask) close(); });
+    mask.querySelector('#gs-reveal-cancel').addEventListener('click', close);
+    mask.querySelector('#gs-reveal-ok').addEventListener('click', function () {
+      close();
+      sendReveal(true);
+    });
+  }
+
+  function toggleReveal() {
+    if (revealOn) { sendReveal(false); return; }   // 盖回去，不再确认
+    confirmReveal();
+  }
+
   /* ---------- 手机本地摆位：可拖动，横竖屏各存一套 ---------- */
   var posKey = 'ct.gs.pos2.' + (code || 'local');
   var posSets = { portrait: {}, landscape: {} };
@@ -900,6 +949,10 @@
       resetPos();
       toast(b, '头像回到原位');
     });
+    var revealBtn = smallButton('gs-reveal', '显示身份', 304, function (b) {
+      toggleReveal(b);
+    });
+    refreshRevealLabel();
   }
 
   /* 反向同步：房间里的「座位 → 角色」如果和魔典不一致（比如刚用下发系统抽过），
@@ -916,6 +969,10 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         pullInflight = false;
+        if (d && d.doc) {
+          var rv = !!d.doc.reveal;
+          if (rv !== revealOn) { revealOn = rv; refreshRevealLabel(); }
+        }
         var list = (d && d.doc && d.doc.players) || [];
         if (!list.length) return;
         var state = st.state;
