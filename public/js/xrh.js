@@ -342,6 +342,24 @@
     try { if (embedded) window.parent.postMessage('xrh-close', '*'); } catch (err) { /* noop */ }
   });
 
+  /* 外面（魔典）也可以把「当前剧本」推过来，避免重新加载工具页 */
+  window.addEventListener('message', function (ev) {
+    var d = ev && ev.data;
+    if (!d || d.type !== 'ct-script') return;
+    if (Array.isArray(d.roles) && d.roles.length) {
+      onlyRoles = d.roles.slice();
+      onlyEdition = (d.edition || '').toLowerCase();
+    } else if (d.edition) {
+      onlyRoles = [];
+      onlyEdition = String(d.edition).toLowerCase();
+    }
+    if (d.name) scriptName = d.name;
+    buildPool();
+    renderRoles($('#search').value || '');
+    var sub = document.querySelector('.x-sub');
+    if (sub && scriptName) sub.textContent = '当前剧本：' + scriptName;
+  });
+
   /* ---------- 启动 ---------- */
   renderAll();
   addEmbeddedClose();

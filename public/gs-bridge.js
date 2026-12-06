@@ -277,23 +277,39 @@
     }
     hintLayer.style.display = 'block';
     rotateOverlay();
+    pushScriptToTool();
     overlayOpen = true;          // 浮层里在操作（比如下发），暂停回写避免魔典反复重绘
     if (hasRoom) push(true);
   }
 
-  /* 空闲时就把提示页加载好，点「提示」直接显示，不用等 */
+  /* 空闲时就把提示页加载好：先用已知的房间码起一个，剧本信息随后用消息补进去 */
   function preloadHint() {
     if (!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches)) return;
-    var st = (store || getStore());
-    if (!st || !st.state) { setTimeout(preloadHint, 400); return; }   // 等魔典初始化好再带着剧本预加载
-    var q = scriptQuery().replace(/^\?/, '');
     var parts = [];
     if (hasRoom) parts.push('room=' + encodeURIComponent(code));
-    if (q) parts.push(q);
-    var url = '/xrh' + (parts.length ? '?' + parts.join('&') : '');
-    /* 顺手把角色表拉进浏览器缓存，工具页里的 fetch 就能命中 */
     fetch('/ct-role-data.json', { cache: 'force-cache' }).catch(function () { /* noop */ });
-    ensureOverlay(url);
+    ensureOverlay('/xrh' + (parts.length ? '?' + parts.join('&') : ''));
+    pushScriptToTool();
+  }
+
+  /* 等魔典的 store 就绪后，把「当前剧本的角色池」发给工具页（不重载） */
+  function pushScriptToTool() {
+    var st = (store || getStore());
+    if (!st || !st.state) { setTimeout(pushScriptToTool, 300); return; }
+    var fr = document.getElementById('gs-hint-frame');
+    if (!fr || !fr.contentWindow) { setTimeout(pushScriptToTool, 300); return; }
+    var q = scriptQuery().replace(/^\?/, '');
+    var params = new URLSearchParams(q);
+    var roles = (params.get('roles') || '').split(',').filter(Boolean);
+    if (!roles.length) return;
+    try {
+      fr.contentWindow.postMessage({
+        type: 'ct-script',
+        roles: roles,
+        name: params.get('name') || '',
+        edition: params.get('edition') || ''
+      }, '*');
+    } catch (e) { /* noop */ }
   }
 
   /* ---------- 平板显示身份（说书人控制） ---------- */
